@@ -76,7 +76,6 @@ import {
   HUD_GAUGE_GOAL_COLOR,
   GAMEOVER_MODAL_COMPACT_BELOW_PX,
   GAMEOVER_MODAL_TINY_BELOW_PX,
-  TITLE_DEMO_START_DELAY_TICKS,
   TITLE_DEMO_END_HOLD_TICKS,
   TITLE_DEMO_DIM_ALPHA,
   TITLE_DEMO_LABEL_COMPACT_BELOW_PX,
@@ -152,6 +151,8 @@ declare global {
       /** The Title demo (src/titleDemo.ts): its state, and what the last frame drew. */
       getTitleDemo: () => {
         state: string;
+        /** A replay has been fetched and read: its engine is being built, or has been. */
+        hasRecord: boolean;
         /** The demo board is the one on screen. */
         shown: boolean;
         /** The demo session's played ticks and marker, while it is shown. */
@@ -1164,7 +1165,6 @@ function init(): void {
       isReplayPayloadPlayable(payload, RULESET_VERSION, REPLAY_FORMAT_VERSION),
     decode: base64ToBytes,
     createEngine: (record, signal) => ReplayEngine.create(record.seed, record.rle, { signal }),
-    startDelayTicks: TITLE_DEMO_START_DELAY_TICKS,
     endHoldTicks: TITLE_DEMO_END_HOLD_TICKS,
     stageClearHoldTicks: REPLAY_STAGE_CLEAR_HOLD_TICKS,
   });
@@ -1215,6 +1215,7 @@ function init(): void {
       const marker = demoSession?.getGame().getMarker().getPosition() ?? null;
       return {
         state: titleDemo.getState(),
+        hasRecord: titleDemo.hasRecord(),
         shown: demoSession !== null,
         ticks: demoSession?.getTotalTicks() ?? null,
         marker: marker ? { x: marker.x, y: marker.y } : null,

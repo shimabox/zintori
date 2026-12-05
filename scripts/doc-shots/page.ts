@@ -49,6 +49,13 @@ export interface PageSetup {
   ranking: RankingEntry[] | 'fail';
   /** GET /api/ranking/{id}/replay's body, if any is asked for. */
   replayPayload?: string;
+  /**
+   * Holds every replay request until OpenPage.releaseReplays(): the Title
+   * demo asks for its replay on the Title screen's first ticks, whenever the
+   * board's answer happens to land, so a picture that depends on when (or
+   * whether) the demo gets it decides that itself.
+   */
+  holdReplays?: boolean;
   rulesetVersion: number;
   /** The page's address under the server, e.g. '?debug'. */
   query?: string;
@@ -61,6 +68,14 @@ export interface OpenPage {
   offsite: string[];
   /** How many GET /api/ranking and replay answers have been sent to the page. */
   answered: { ranking: number; replay: number };
+  /** How many replay requests the page has made (answered, held or not). */
+  requested: { replay: number };
+  /**
+   * With `holdReplays`: answers every later replay request at once, and the
+   * ones held so far as well ('answer') or never ('drop'). The clock is not
+   * moved.
+   */
+  releaseReplays: (held: 'answer' | 'drop') => void;
 }
 
 export const ALL_HINTS = ['draw', 'claimSide', 'slow', 'split', 'ember', 'blaze', 'igniter'] as const;
@@ -140,6 +155,15 @@ export async function openPage(browser: Browser, base: string, setup: PageSetup)
   const page = await context.newPage();
   const offsite: string[] = [];
   const answered = { ranking: 0, replay: 0 };
+  const requested = { replay: 0 };
+  // The replay requests held (setup.holdReplays) until releaseReplays().
+  let holding = setup.holdReplays === true;
+  let answerHeld!: () => void;
+  const heldAnswered = new Promise<void>((resolve) => (answerHeld = resolve));
+  const releaseReplays = (held: 'answer' | 'drop'): void => {
+    holding = false;
+    if (held === 'answer') answerHeld();
+  };
   await page.route('**/*', async (route: Route) => {
     const url = route.request().url();
     if (!isLocal(url)) {
@@ -147,6 +171,10 @@ export async function openPage(browser: Browser, base: string, setup: PageSetup)
       return route.abort();
     }
     if (REPLAY_API.test(new URL(url).pathname)) {
+      requested.replay++;
+      const held = holding;
+      // A dropped request is never answered: the page waits on it for good.
+      if (held) await heldAnswered;
       if (setup.replayPayload === undefined) await route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
       else await route.fulfill({ status: 200, contentType: 'application/json', body: setup.replayPayload });
       answered.replay++;
@@ -177,7 +205,7 @@ export async function openPage(browser: Browser, base: string, setup: PageSetup)
   await page.evaluate(`Promise.all([document.fonts.load('900 16px "Orbitron"'), document.fonts.load('700 16px "Orbitron"')]).then(() => document.fonts.ready).then(() => true)`);
   await alignFirstFrame(page);
   await page.clock.runFor(100);
-  return { context, page, offsite, answered };
+  return { context, page, offsite, answered, requested, releaseReplays };
 }
 
 export interface Point {
@@ -203,6 +231,8 @@ export interface Probe {
   hint: string | null;
   paused: boolean;
   demoState: string;
+  /** The demo's replay has been fetched and read (its engine is being built, or was). */
+  demoHasRecord: boolean;
   demoShown: boolean;
   demoTicks: number | null;
   ticks: number;
@@ -239,6 +269,7 @@ const PROBE = `(() => {
     hint: hint ? hint.id : null,
     paused: g.isPaused(),
     demoState: demo.state,
+    demoHasRecord: demo.hasRecord,
     demoShown: demo.shown,
     demoTicks: demo.ticks,
     ticks: s.getTotalTicks(),

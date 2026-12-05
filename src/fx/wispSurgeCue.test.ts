@@ -474,7 +474,6 @@ describe('the Wisp surge in a replay and the Title demo (a ReplayEngine session)
       isPlayable: (payload): payload is { seed: number; rleBase64: string } => payload !== null,
       decode: () => recorded.rle,
       createEngine: (record, signal) => ReplayEngine.create(record.seed, record.rle, { signal }),
-      startDelayTicks: 1,
       endHoldTicks: 1,
       stageClearHoldTicks: 30,
     });

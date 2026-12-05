@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { TitleDemo, type TitleDemoDeps, type TitleDemoEngine, type TitleDemoRecord } from './titleDemo';
 import type { SessionStatus } from './core/session';
 
-const START = 60;
+// Long enough that anything still to happen on the Title screen would have.
+const MANY = 300;
 const END_HOLD = 120;
 const CLEAR_HOLD = 90;
 
@@ -98,7 +99,6 @@ function setup(options: { fetches?: Record<string, FetchAnswer>; creates?: Creat
       engines.push(engine);
       return Promise.resolve(engine);
     },
-    startDelayTicks: START,
     endHoldTicks: END_HOLD,
     stageClearHoldTicks: CLEAR_HOLD,
   };
@@ -112,21 +112,39 @@ function setup(options: { fetches?: Record<string, FetchAnswer>; creates?: Creat
 }
 
 describe('TitleDemo: start and candidates', () => {
-  it('does nothing until the Title screen has been up for the start delay', async () => {
+  it('asks for the first candidate on the first Title tick that has candidates, and plays as soon as it is built', async () => {
     const { demo, fetched, steps } = setup();
-    steps(START - 1);
-    await flush();
-    expect(fetched).toEqual([]);
     expect(demo.getState()).toBe('waiting');
     steps(1);
-    await flush();
     expect(fetched).toEqual(['a']);
+    expect(demo.getState()).toBe('preparing');
+    await flush();
     expect(demo.getState()).toBe('playing');
+    expect(fetched).toEqual(['a']);
+  });
+
+  it('has a record once the fetch is read, while the engine is still being built, and keeps it while playing', async () => {
+    const fetch = deferred<unknown>();
+    const build = deferred<FakeEngine>();
+    const { demo, steps, onTitle } = setup({ fetches: { a: fetch }, creates: [build] });
+    steps(1);
+    await flush();
+    expect(demo.getState()).toBe('preparing');
+    expect(demo.hasRecord()).toBe(false);
+    fetch.resolve(payload(7));
+    await flush();
+    expect(demo.getState()).toBe('preparing');
+    expect(demo.hasRecord()).toBe(true);
+    build.resolve(new FakeEngine({ seed: 7, rle: new Uint8Array() }, 10));
+    await flush();
+    demo.step(onTitle);
+    expect(demo.getState()).toBe('playing');
+    expect(demo.hasRecord()).toBe(true);
   });
 
   it('plays the first candidate that fetches, is playable and builds; an unplayable or failed one moves on', async () => {
     const { demo, fetched, created, steps } = setup({ fetches: { a: 'unplayable', b: payload(22) } });
-    steps(START);
+    steps(1);
     await flush();
     expect(fetched).toEqual(['a', 'b']);
     expect(created.map((c) => c.record.seed)).toEqual([22]);
@@ -135,13 +153,13 @@ describe('TitleDemo: start and candidates', () => {
 
   it('moves on from a failed fetch, a non-2xx answer and a failed build alike, and stops asking once all three failed', async () => {
     const { demo, fetched, created, steps } = setup({ fetches: { a: 'throw', b: null, c: payload(3) }, creates: ['fail'] });
-    steps(START);
+    steps(1);
     await flush();
     expect(fetched).toEqual(['a', 'b', 'c']);
     expect(created).toHaveLength(1);
     expect(demo.getState()).toBe('off');
     expect(demo.getShownEngine()).toBeNull();
-    steps(START * 3);
+    steps(MANY);
     await flush();
     expect(fetched).toHaveLength(3);
     expect(created).toHaveLength(1);
@@ -149,32 +167,39 @@ describe('TitleDemo: start and candidates', () => {
 
   it('a failed build of the first candidate tries the second', async () => {
     const { demo, fetched, steps } = setup({ fetches: { a: payload(1), b: payload(2) }, creates: ['fail'] });
-    steps(START);
+    steps(1);
     await flush();
     expect(fetched).toEqual(['a', 'b']);
     expect(demo.getShownEngine()?.record.seed).toBe(2);
   });
 
-  it('with reduced motion or on a seeded page (not allowed), or with no candidates, neither fetches nor builds', async () => {
+  it('with reduced motion or on a seeded page (not allowed), away from the Title screen, or with no candidates, neither fetches nor builds', async () => {
     for (const tick of [
       { onTitle: true, allowed: false, candidates: ['a'] },
+      { onTitle: false, allowed: true, candidates: ['a'] },
       { onTitle: true, allowed: true, candidates: [] },
     ]) {
       const { demo, fetched, created, steps } = setup();
-      steps(START * 5, tick);
+      steps(1, tick);
+      expect(fetched).toEqual([]);
+      steps(MANY, tick);
       await flush();
       expect(fetched).toEqual([]);
       expect(created).toEqual([]);
+      expect(demo.getState()).toBe('waiting');
       expect(demo.getShownEngine()).toBeNull();
     }
   });
 
-  it('starts once the candidates arrive after the start delay', async () => {
+  it('waits while the candidates have not arrived, and asks on the tick they do', async () => {
     const { demo, fetched, steps, onTitle } = setup();
-    steps(START * 2, { ...onTitle, candidates: [] });
-    steps(1);
+    steps(MANY, { ...onTitle, candidates: [] });
     await flush();
+    expect(fetched).toEqual([]);
+    expect(demo.getState()).toBe('waiting');
+    steps(1);
     expect(fetched).toEqual(['a']);
+    await flush();
     expect(demo.getState()).toBe('playing');
   });
 });
@@ -183,7 +208,7 @@ describe('TitleDemo: leaving the Title screen while preparing', () => {
   it('aborts a build when the Title screen goes, and builds again from the fetched record on return without fetching it again', async () => {
     const pending = deferred<FakeEngine>();
     const { demo, fetched, created, steps, away } = setup({ creates: [pending] });
-    steps(START);
+    steps(1);
     await flush();
     expect(created).toHaveLength(1);
     expect(demo.getState()).toBe('preparing');
@@ -191,7 +216,7 @@ describe('TitleDemo: leaving the Title screen while preparing', () => {
     expect(created[0].signal.aborted).toBe(true);
     expect(demo.getState()).toBe('waiting');
     await flush();
-    steps(START);
+    steps(1);
     await flush();
     expect(fetched).toEqual(['a']);
     expect(created).toHaveLength(2);
@@ -202,12 +227,12 @@ describe('TitleDemo: leaving the Title screen while preparing', () => {
   it('a fetch answered after the Title screen went is kept, not repeated', async () => {
     const slow = deferred<unknown>();
     const { demo, fetched, created, steps, away } = setup({ fetches: { a: slow } });
-    steps(START);
+    steps(1);
     steps(1, away);
     slow.resolve(payload(7));
     await flush();
     expect(created).toHaveLength(0); // nothing is built away from the Title screen
-    steps(START);
+    steps(1);
     await flush();
     expect(fetched).toEqual(['a']);
     expect(demo.getShownEngine()?.record.seed).toBe(7);
@@ -216,9 +241,9 @@ describe('TitleDemo: leaving the Title screen while preparing', () => {
   it('a fetch still in flight when the Title screen comes back is joined, not repeated', async () => {
     const slow = deferred<unknown>();
     const { demo, fetched, steps, away } = setup({ fetches: { a: slow } });
-    steps(START);
+    steps(1);
     steps(1, away);
-    steps(START);
+    steps(1);
     slow.resolve(payload(8));
     await flush();
     expect(fetched).toEqual(['a']);
@@ -229,7 +254,7 @@ describe('TitleDemo: leaving the Title screen while preparing', () => {
 describe('TitleDemo: playing', () => {
   it('steps the engine once per Title tick, drops it on leaving, and replays from the start on return', async () => {
     const { demo, engines, steps, away } = setup({ length: 1000 });
-    steps(START);
+    steps(1);
     await flush();
     const first = demo.getShownEngine()!;
     expect(first.steps).toBe(0);
@@ -238,7 +263,7 @@ describe('TitleDemo: playing', () => {
     steps(3, away);
     expect(first.steps).toBe(5);
     expect(demo.getShownEngine()).toBeNull();
-    steps(START);
+    steps(1);
     await flush();
     const second = demo.getShownEngine()!;
     expect(second).not.toBe(first);
@@ -246,9 +271,28 @@ describe('TitleDemo: playing', () => {
     expect(engines).toHaveLength(2);
   });
 
+  it('back on the Title screen, starts building from the kept record on its first tick, without fetching again', async () => {
+    const { demo, fetched, created, steps, away } = setup({ length: 1000 });
+    steps(1);
+    await flush();
+    steps(5);
+    steps(1, away);
+    await flush();
+    expect(created).toHaveLength(1);
+    expect(demo.getState()).toBe('waiting');
+    steps(1);
+    expect(created).toHaveLength(2);
+    expect(created[1].record).toBe(created[0].record);
+    expect(fetched).toEqual(['a']);
+    expect(demo.getState()).toBe('preparing');
+    await flush();
+    expect(demo.getState()).toBe('playing');
+    expect(demo.getShownEngine()!.steps).toBe(0);
+  });
+
   it('drains and drops every event the demo session raises (nothing is left for sound)', async () => {
     const { demo, steps } = setup({ length: 1000 });
-    steps(START);
+    steps(1);
     await flush();
     const engine = demo.getShownEngine()!;
     steps(10);
@@ -259,7 +303,7 @@ describe('TitleDemo: playing', () => {
 
   it('holds a STAGE CLEAR for the replay viewer\'s hold before going on', async () => {
     const { demo, steps } = setup({ length: 1000, clearAt: 3 });
-    steps(START);
+    steps(1);
     await flush();
     const engine = demo.getShownEngine()!;
     steps(3);
@@ -274,7 +318,7 @@ describe('TitleDemo: playing', () => {
 describe('TitleDemo: the end and the repeat', () => {
   it('at the end starts building the next engine from the same record (no fetch), and plays it from the start after the end hold', async () => {
     const { demo, fetched, created, steps } = setup({ length: 5 });
-    steps(START);
+    steps(1);
     await flush();
     const first = demo.getShownEngine()!;
     steps(5);
@@ -295,7 +339,7 @@ describe('TitleDemo: the end and the repeat', () => {
   it('keeps the last board past the end hold until the next engine is ready, then plays it', async () => {
     const pending = deferred<FakeEngine>();
     const { demo, created, steps } = setup({ length: 5, creates: ['ok', pending] });
-    steps(START);
+    steps(1);
     await flush();
     const first = demo.getShownEngine()!;
     steps(5 + END_HOLD + 30);
@@ -310,14 +354,14 @@ describe('TitleDemo: the end and the repeat', () => {
 
   it('stops for good when the next engine fails to build: no more builds or fetches', async () => {
     const { demo, fetched, created, steps } = setup({ length: 5, creates: ['ok', 'fail'] });
-    steps(START);
+    steps(1);
     await flush();
     steps(5);
     await flush();
     steps(1);
     expect(demo.getState()).toBe('off');
     expect(demo.getShownEngine()).toBeNull();
-    steps(START * 3);
+    steps(MANY);
     await flush();
     expect(created).toHaveLength(2);
     expect(fetched).toEqual(['a']);
@@ -326,14 +370,14 @@ describe('TitleDemo: the end and the repeat', () => {
   it('aborts the next build when the Title screen goes during the end hold', async () => {
     const pending = deferred<FakeEngine>();
     const { demo, created, steps, away } = setup({ length: 5, creates: ['ok', pending] });
-    steps(START);
+    steps(1);
     await flush();
     steps(5);
     steps(1, away);
     expect(created[1].signal.aborted).toBe(true);
     expect(demo.getShownEngine()).toBeNull();
     await flush();
-    steps(START);
+    steps(1);
     await flush();
     expect(created).toHaveLength(3);
     expect(demo.getState()).toBe('playing');

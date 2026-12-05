@@ -14,9 +14,13 @@ import { expectFieldFitsGameRoot } from './support/fieldLayout';
 const APP_URL = 'http://localhost:4173/';
 const CLOCK_START = new Date('2026-01-01T00:00:00Z');
 const FRAME_MS = 1000 / 60;
+// With the board in and the replay answering at once, the demo is up well
+// within a second of the Title screen (a second is 60 ticks).
+const DEMO_UP_WITHIN_MS = 500;
 
 interface DemoProbe {
   state: string;
+  hasRecord: boolean;
   shown: boolean;
   ticks: number | null;
   marker: { x: number; y: number } | null;
@@ -222,6 +226,32 @@ async function mockReplays(page: Page, answer: (id: string, route: Route) => Pro
 
 const okReplay = (route: Route) => route.fulfill({ status: 200, contentType: 'application/json', body: DEMO_PAYLOAD });
 
+/**
+ * mockReplays() with every answer held back until release(): the demo asks
+ * for its replay on the Title screen's first ticks, so a test that reads the
+ * still Title screen before the demo holds the answer until it has.
+ */
+async function mockHeldReplays(
+  page: Page,
+  answer: (id: string, route: Route) => Promise<void> | void = (_id, route) => okReplay(route)
+): Promise<{ asked: string[]; release: () => void }> {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const asked = await mockReplays(page, async (id, route) => {
+    await released;
+    await answer(id, route);
+  });
+  return { asked, release };
+}
+
+/** The still Title board: no demo shown, no veil, no tag. */
+async function expectNoDemoYet(page: Page): Promise<void> {
+  const state = await demo(page);
+  expect(state.shown).toBe(false);
+  expect(state.veil).toBe(0);
+  await expect(page.locator('#title-demo-label')).toBeHidden();
+}
+
 /** Fixes the live run's seed (main.ts's generateNormalRunSeed()) without `?seed=`, as ranking.spec.ts does. */
 async function fixLiveSeed(page: Page, seed: number): Promise<void> {
   await page.addInitScript((value: number) => {
@@ -298,9 +328,11 @@ const hudMode = (page: Page) =>
 test.describe('title demo', () => {
   test('plays a top run behind the Title screen under the veil and the DEMO tag, silently, with the live HUD and no name', async ({ page }) => {
     await mockBoard(page, fullBoard());
-    const asked = await mockReplays(page);
+    // The replay held back, so the sounds are recorded and the layout read on the still board, before the demo.
+    const { asked, release } = await mockHeldReplays(page);
     await open(page);
     await recordSounds(page);
+    await expectNoDemoYet(page);
     const hudBefore = await page.locator('#hud').innerText();
     const fieldBefore = await fieldBox(page);
     const modeBefore = await hudMode(page);
@@ -308,9 +340,9 @@ test.describe('title demo', () => {
     expect(hudBefore).toContain('0%/65%');
     // The still board until the demo starts: no tag, no veil.
     await page.clock.runFor(500);
-    expect((await demo(page)).shown).toBe(false);
-    await expect(page.locator('#title-demo-label')).toBeHidden();
+    await expectNoDemoYet(page);
 
+    release();
     await waitForDemo(page);
     expect(asked).toEqual(['row0']);
     await page.clock.runFor(FRAME_MS * 2);
@@ -375,6 +407,40 @@ test.describe('title demo', () => {
     expect(await page.evaluate(() => window.__demoSounds__)).toEqual([]);
   });
 
+  test('starts as soon as the replay is ready: well within a second of the Title screen when it answers at once', async ({ page }) => {
+    await mockBoard(page, fullBoard());
+    let replaysAnswered = 0;
+    const asked = await mockReplays(page, async (_id, route) => {
+      await okReplay(route);
+      replaysAnswered++;
+    });
+    await page.clock.install({ time: CLOCK_START });
+    await page.clock.pauseAt(new Date(CLOCK_START.getTime() + 60_000));
+    // Each answer is waited for, and the replay's read by the page, with the
+    // clock stopped, so the game time counted below is the page's own (its
+    // ticks and the replay's build), not however long the mocked network
+    // takes on this machine.
+    const boardAnswered = page.waitForResponse('**/api/ranking');
+    await page.goto(APP_URL);
+    await boardAnswered;
+    let elapsed = 0;
+    for (;;) {
+      if (asked.length > 0) {
+        await expect.poll(() => replaysAnswered).toBe(asked.length);
+        await expect.poll(async () => (await demo(page)).hasRecord).toBe(true);
+      }
+      if ((await demo(page)).shown) break;
+      expect(elapsed, 'the demo is up').toBeLessThan(DEMO_UP_WITHIN_MS);
+      await page.clock.runFor(FRAME_MS);
+      elapsed += FRAME_MS;
+    }
+    test.info().annotations.push({ type: 'demo up after', description: `${Math.round(elapsed)}ms` });
+    expect(asked).toEqual(['row0']);
+    await page.clock.runFor(FRAME_MS * 2);
+    await expect(page.locator('#title-demo-label')).toBeVisible();
+    expect((await demo(page)).ticks!).toBeLessThan(10);
+  });
+
   test('an Enter during the demo starts the very run a page without the demo starts, with the live board unveiled', async ({ browser }) => {
     const LIVE_SEED = 4242;
     const runOnce = async (withDemo: boolean) => {
@@ -423,13 +489,8 @@ test.describe('title demo', () => {
   });
 
   test('an Enter while the replay is still loading starts the run at once, and the late answer changes nothing', async ({ page }) => {
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => (release = resolve));
     await mockBoard(page, fullBoard());
-    const asked = await mockReplays(page, async (_id, route) => {
-      await released;
-      await okReplay(route);
-    });
+    const { asked, release } = await mockHeldReplays(page);
     await open(page);
     await advanceUntil(page, async () => asked.length > 0, 3000);
     expect((await demo(page)).state).toBe('preparing');
@@ -469,11 +530,12 @@ test.describe('title demo', () => {
     await advanceUntil(page, () => page.locator('#gameover-back-button').isVisible(), 5000);
     await page.clock.runFor(1000);
     await page.locator('#gameover-back-button').click();
-    await advanceUntil(page, async () => (await live(page)).status === 'title', 2000);
+    // 1ms at a time: the demo's engine is built again as soon as Title is back.
+    await advanceUntil(page, async () => (await live(page)).status === 'title', 2000, 1);
     expect((await demo(page)).shown).toBe(false);
     await waitForDemo(page);
-    // From the start, not resumed: how many ticks the wait itself lets play
-    // varies with when the replay's answer lands, so compare with a margin.
+    // From the start, not resumed: how many ticks play before the check
+    // varies with when the engine's build lands, so compare with a margin.
     const again = (await demo(page)).ticks!;
     expect(again).toBeLessThan(20);
     expect(again).toBeLessThan(before);
@@ -527,7 +589,7 @@ test.describe('title demo', () => {
     await page.clock.runFor(200);
     await expect(page.getByRole('button', { name: 'CLOSE' })).toBeVisible(); // EXIT goes back to the list
     await waitForDemo(page);
-    // From the start, not resumed (with a margin for the wait itself, as above).
+    // From the start, not resumed (with a margin for the build, as above).
     const again = (await demo(page)).ticks!;
     expect(again).toBeLessThan(20);
     expect(again).toBeLessThan(before);
@@ -540,11 +602,14 @@ test.describe('title demo', () => {
     const music = () => page.evaluate(() => (window as unknown as { __game__: { getBgmState: () => Music } }).__game__.getBgmState());
     await installFakeAudio(page);
     await mockBoard(page, fullBoard());
-    await mockReplays(page);
+    // The replay held back until the sound is on, so the demo plays with it on from its start.
+    const { release } = await mockHeldReplays(page);
     await open(page);
     // Muted at first; the SOUND button on: a user gesture (the audio starts) that starts no run.
     await page.locator('#mute-button').click();
     await expect(page.locator('#mute-button')).toHaveText('SOUND: ON');
+    await expectNoDemoYet(page);
+    release();
     await waitForDemo(page);
     await page.clock.runFor(1000);
     expect((await demo(page)).shown).toBe(true);
@@ -607,11 +672,14 @@ test.describe('title demo', () => {
   for (const c of stillCases) {
     test(`keeps the still Title board, silently, when ${c.name}`, async ({ page }) => {
       await mockBoard(page, c.board);
-      const asked = await mockReplays(page, (_id, route) => (c.replay ?? okReplay)(route));
+      // The (failing) answer held back until the still Title screen's text is read.
+      const { asked, release } = await mockHeldReplays(page, (_id, route) => (c.replay ?? okReplay)(route));
       const errors: string[] = [];
       page.on('pageerror', (err) => errors.push(err.message));
       await open(page);
+      await expectNoDemoYet(page);
       const textBefore = await page.locator('body').innerText();
+      release();
       await page.clock.runFor(5000);
       const state = await demo(page);
       expect(state.shown).toBe(false);
@@ -670,10 +738,13 @@ async function openDemo(browser: Browser, c: (typeof LAYOUTS)[number], locale: s
   const context = await browser.newContext({ locale, viewport: c.viewport, hasTouch: c.hasTouch });
   const page = await context.newPage();
   await mockBoard(page, fullBoard());
-  await mockReplays(page);
+  // The replay held back until the layout without the demo is read.
+  const { release } = await mockHeldReplays(page);
   await open(page);
+  await expectNoDemoYet(page);
   const fieldBefore = await fieldBox(page);
   const modeBefore = await hudMode(page);
+  release();
   await waitForDemo(page);
   await page.clock.runFor(FRAME_MS * 2);
   return { context, page, fieldBefore, modeBefore };

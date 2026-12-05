@@ -159,17 +159,48 @@ async function waitAnswered(page: Page, opened: OpenPage, kind: 'ranking' | 'rep
   await flushTasks(page);
 }
 
+/** Waits, the clock stopped, until the page has asked for `count` replays. */
+async function waitRequested(opened: OpenPage, count: number): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (opened.requested.replay < count) {
+    if (Date.now() > deadline) throw new Error(`no replay request #${count}`);
+    await sleep(20);
+  }
+}
+
+/** Runs the faked clock on to performance.now() = `at` (ms), failing if it is already past it. */
+async function runTo(page: Page, at: number, what: string): Promise<void> {
+  const now = await page.evaluate<number>('performance.now()');
+  if (now > at) throw new Error(`${what}: the clock is at ${now}, past ${at}`);
+  await page.clock.runFor(at - now);
+}
+
+// The Title demo's picture on the faked clock (performance.now(), ms; the
+// first frame is drawn at 1000, see page.ts): the demo asks for its replay on
+// the Title screen's first ticks, its answer is held until
+// TITLE_DEMO_ANSWER_AT_MS, and the picture is taken at TITLE_DEMO_SHOT_AT_MS.
+// The demo's tick (where its marker and Wisps are) and the frames drawn (the
+// Wisp's bolt and its tip) are then the same every run.
+const TITLE_DEMO_ANSWER_AT_MS = 1_772;
+const TITLE_DEMO_SHOT_AT_MS = 5_778;
+
 /**
- * The Title demo up and playing, then `ms` of it: the board's answer and the
- * replay wait with the clock stopped, and the replay is built over its
- * zero-delay timers, so the demo always starts on the same tick.
+ * The Title demo up and playing (setup.holdReplays): the board's answer and
+ * the replay's wait with the clock stopped, the replay's at a fixed time; the
+ * page has read it and started building before the clock moves on, and it is
+ * built over its zero-delay timers, so the demo always starts on the same
+ * tick.
  */
-async function titleDemo(page: Page, opened: OpenPage, ms: number): Promise<void> {
+async function titleDemo(page: Page, opened: OpenPage): Promise<void> {
   await waitAnswered(page, opened, 'ranking', 1);
-  await waitFor(page, (p) => p.demoState !== 'waiting', 3_000, 'the demo leaves waiting');
+  await waitFor(page, (p) => p.demoState === 'preparing', 500, 'the demo asks for its replay');
+  await runTo(page, TITLE_DEMO_ANSWER_AT_MS, 'the replay answered');
+  await expectState(page, (p) => p.demoState === 'preparing' && !p.demoHasRecord, 'the replay still held');
+  opened.releaseReplays('answer');
   await waitAnswered(page, opened, 'replay', 1);
+  await settle(page, `window.__game__.getTitleDemo().hasRecord`, 'the demo has read its replay');
   await stepTimers(page, `window.__game__.getTitleDemo().state === 'playing'`, 'the demo is built');
-  await wait(page, ms);
+  await runTo(page, TITLE_DEMO_SHOT_AT_MS, 'the picture');
   await expectState(page, (p) => p.status === 'title' && p.demoState === 'playing' && p.demoShown, 'the Title demo playing');
 }
 
@@ -294,8 +325,8 @@ export const SHOTS: Shot[] = [
   {
     name: 'readme-title',
     server: 'preview',
-    setup: () => base(README, { ranking: SHORT_BOARD, replayPayload: replayPayload() }),
-    prepare: (page, opened) => titleDemo(page, opened, 4_000),
+    setup: () => base(README, { ranking: SHORT_BOARD, replayPayload: replayPayload(), holdReplays: true }),
+    prepare: titleDemo,
   },
   {
     name: 'readme-playing',
@@ -314,22 +345,32 @@ export const SHOTS: Shot[] = [
     },
   },
   {
+    // The list over the still Title board: no replay is answered (the rows
+    // still offer REPLAY), so the Title demo, which would ask for one at
+    // once, stays off.
     name: 'ranking-list',
     server: 'preview',
-    setup: () => base(README, { ranking: SHORT_BOARD, replayPayload: replayPayload() }),
+    setup: () => base(README, { ranking: SHORT_BOARD }),
     prepare: openRanking,
   },
   {
     name: 'ranking-replay',
     server: 'preview',
-    setup: () => base(README, { ranking: SHORT_BOARD, replayPayload: replayPayload() }),
+    setup: () => base(README, { ranking: SHORT_BOARD, replayPayload: replayPayload(), holdReplays: true }),
     prepare: async (page, opened) => {
       await openRanking(page, opened);
+      // The Title demo's request is never answered (no demo behind the
+      // list); the REPLAY pressed next is.
+      await waitRequested(opened, 1);
+      opened.releaseReplays('drop');
       const asked = opened.answered.replay;
       await page.locator('#ranking-list-body button').first().click();
       await waitAnswered(page, opened, 'replay', asked + 1);
-      await flushTasks(page);
-      const steps = await stepTimers(page, `document.getElementById('replay-stage-label') && document.getElementById('replay-stage-label').offsetParent !== null`, 'the replay is built');
+      // Read and being built: the rows give way to the loading line (or the
+      // replay is already on) before the clock moves on.
+      const built = `document.getElementById('replay-stage-label') && document.getElementById('replay-stage-label').offsetParent !== null`;
+      await settle(page, `document.querySelectorAll('#ranking-list-body button').length === 0 || (${built})`, 'the replay read');
+      const steps = await stepTimers(page, built, 'the replay is built');
       log(`  replay built in ${steps}ms`);
       // Board state from here on: the replay plays on the clock.
       const cleared = `document.getElementById('screen').innerText.includes('CLEAR!')`;

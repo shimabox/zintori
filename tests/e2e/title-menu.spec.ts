@@ -131,8 +131,12 @@ const DEMO_PAYLOAD = JSON.stringify({
   replayFormatVersion: REPLAY_FORMAT_VERSION,
 });
 
-/** Mocks the board (row 0 with a replay); returns a counter of the board's GETs. */
-async function mockBoardWithReplay(page: Page): Promise<{ reads: number }> {
+/**
+ * Mocks the board (row 0 with a replay); returns a counter of the board's
+ * GETs. With `held`, the replay's answer waits until the promise settles:
+ * the demo asks for it on the Title screen's first ticks.
+ */
+async function mockBoardWithReplay(page: Page, held?: Promise<void>): Promise<{ reads: number }> {
   const counter = { reads: 0 };
   const entries = Array.from({ length: 10 }, (_, i) => ({
     id: `row${i}`,
@@ -152,7 +156,10 @@ async function mockBoardWithReplay(page: Page): Promise<{ reads: number }> {
       body: JSON.stringify({ seasonId: 1, rulesetVersion: RULESET_VERSION, entries, displayEntries: entries.map((e) => ({ ...e, status: 'verified' })) }),
     });
   });
-  await page.route('**/api/ranking/*/replay', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: DEMO_PAYLOAD }));
+  await page.route('**/api/ranking/*/replay', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: DEMO_PAYLOAD });
+  });
   return counter;
 }
 
@@ -648,10 +655,15 @@ test.describe('the keys', () => {
 // When the row shows.
 
 test('the row shows on the live Title screen, under the demo too, and nowhere else', async ({ page }) => {
-  await mockBoardWithReplay(page);
+  // The replay held back until the row is checked on the still board.
+  let release!: () => void;
+  await mockBoardWithReplay(page, new Promise<void>((resolve) => (release = resolve)));
   await open(page);
   const row = page.locator('#title-menu');
+  expect(await g(page, (h) => h.getTitleDemo().shown)).toBe(false);
+  await expect(page.locator('#title-demo-label')).toBeHidden();
   await expect(row).toBeVisible();
+  release();
   await untilDemoShown(page);
   await expect(row).toBeVisible();
   for (const s of MENU_BUTTONS) await expect(page.locator(s)).toBeVisible();

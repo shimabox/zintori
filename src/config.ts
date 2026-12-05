@@ -954,11 +954,10 @@ export const TITLE_MENU_UNDERLINE_THICKNESS_PX = 1;
 export const TITLE_MENU_UNDERLINE_OFFSET_PX = 3;
 export const TITLE_MENU_FOCUS_OUTLINE_PX = 2;
 // The Title screen's demo: a top-ranked run's replay played silently behind
-// the title text (src/titleDemo.ts). It starts this many ticks after the
-// Title screen appears, trying at most this many of the board's best replays
-// (one fetch each, kept for the page), and holds a finished run's last board
-// this many ticks before playing it again from the start.
-export const TITLE_DEMO_START_DELAY_TICKS = 60;
+// the title text (src/titleDemo.ts). It starts as soon as the Title screen is
+// up and a replay is ready, trying at most this many of the board's best
+// replays (one fetch each, kept for the page), and holds a finished run's last
+// board this many ticks before playing it again from the start.
 export const TITLE_DEMO_MAX_CANDIDATES = 3;
 export const TITLE_DEMO_END_HOLD_TICKS = 120;
 // The demo board is drawn under a veil of the background color (COLOR_BACKGROUND)
