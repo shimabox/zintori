@@ -49,6 +49,8 @@ export interface Clip {
 
 export interface Shot {
   name: string;
+  /** Where the PNG is written, relative to the repository's root; docs/images/<name>.png when absent. */
+  out?: string;
   /** 'dev' for the dev-only debug panel; 'preview' (the production build) otherwise. */
   server: 'preview' | 'dev';
   setup: () => PageSetup;
@@ -57,7 +59,7 @@ export interface Shot {
   clip?: (page: Page) => Promise<Clip>;
 }
 
-// Screen sizes (CSS px); every picture is taken at device scale 2.
+// Screen sizes (CSS px); taken at device scale 2 unless the Viewport sets deviceScale.
 const README: Viewport = { width: 1000, height: 840, touch: false };
 const GUIDE: Viewport = { width: 1000, height: 750, touch: false };
 const TITLE: Viewport = { width: 900, height: 760, touch: false };

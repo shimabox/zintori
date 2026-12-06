@@ -21,7 +21,12 @@ export interface Viewport {
   height: number;
   /** A touch device (the on-screen buttons). */
   touch: boolean;
+  /** The device scale factor (device px per CSS px); DEFAULT_DEVICE_SCALE when absent. */
+  deviceScale?: number;
 }
+
+/** The device scale factor a picture is taken at unless its Viewport says otherwise. */
+export const DEFAULT_DEVICE_SCALE = 2;
 
 export interface RankingEntry {
   id: string;
@@ -189,7 +194,7 @@ export async function openPage(browser: Browser, base: string, setup: PageSetup)
     locale: setup.locale,
     timezoneId: TIMEZONE,
     viewport: { width: setup.viewport.width, height: setup.viewport.height },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: setup.viewport.deviceScale ?? DEFAULT_DEVICE_SCALE,
     hasTouch: setup.viewport.touch,
     isMobile: false,
     colorScheme: 'dark',
