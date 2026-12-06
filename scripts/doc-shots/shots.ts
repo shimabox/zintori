@@ -1,8 +1,9 @@
-// Every screenshot in docs/images/ that the script takes: its name, the
-// screen it is taken on (size, language, touch), the saved state and the
-// made-up ranking it starts from, how the screen is brought to the picture,
-// and the part of the page kept. To add or fix a picture, add or fix its
-// entry here and run `npm run docs:shots -- <name>`.
+// Every picture the script takes — the screenshots in docs/images/ and the
+// shared link's card, public/og-image.png: its name, where it is written,
+// the screen it is taken on (size, device scale, language, touch), the saved
+// state and the made-up ranking it starts from, how the screen is brought to
+// the picture, and the part of the page kept. To add or fix a picture, add
+// or fix its entry here and run `npm run docs:shots -- <name>`.
 //
 // The runs are ordinary runs — keys on the faked clock, the seed fixed —
 // so the HUD's goal, the high score and the ranking offer read as they
@@ -24,6 +25,7 @@ import {
 } from '../../src/config';
 import { demoReplayPayload } from './demoReplay';
 import { ALL_HINTS, probe, type OpenPage, type PageSetup, type Probe, type RankingEntry, type Viewport } from './page';
+import { addOgOverlay, expectWispsClearOfBoard } from './ogImage';
 import { installSurgeRun, playSurgeRunTo, SURGE_RUN_SEED } from './surgeRun';
 import {
   advanceUntilShown,
@@ -49,6 +51,8 @@ export interface Clip {
 
 export interface Shot {
   name: string;
+  /** Where the PNG is written, relative to the repository's root; docs/images/<name>.png when absent. */
+  out?: string;
   /** 'dev' for the dev-only debug panel; 'preview' (the production build) otherwise. */
   server: 'preview' | 'dev';
   setup: () => PageSetup;
@@ -57,13 +61,15 @@ export interface Shot {
   clip?: (page: Page) => Promise<Clip>;
 }
 
-// Screen sizes (CSS px); every picture is taken at device scale 2.
+// Screen sizes (CSS px); taken at device scale 2 unless the Viewport sets deviceScale.
 const README: Viewport = { width: 1000, height: 840, touch: false };
 const GUIDE: Viewport = { width: 1000, height: 750, touch: false };
 const TITLE: Viewport = { width: 900, height: 760, touch: false };
 const DEBUG: Viewport = { width: 1280, height: 840, touch: false };
 const PORTRAIT: Viewport = { width: 390, height: 844, touch: true };
 const LANDSCAPE: Viewport = { width: 844, height: 390, touch: true };
+/** The shared link's card: 1200×630 image px. */
+const OG_CARD: Viewport = { width: 1200, height: 630, touch: false, deviceScale: 1 };
 
 const SAVED_BEST = 18349;
 
@@ -333,6 +339,22 @@ async function clearStage1(page: Page): Promise<Probe> {
   return p;
 }
 
+/**
+ * A run in full swing: the left claimed by a fast line, the right by a slow
+ * one, and, once an Ember pair is out, a line half drawn.
+ */
+async function midRun(page: Page): Promise<void> {
+  await startRun(page);
+  await firstClaim(page);
+  await slowClaim(page);
+  await walkToX(page, 100);
+  await waitFor(page, (p) => p.embers.length > 0, 40_000, 'an Ember pair');
+  await wait(page, 600);
+  await drawTo(page, 'down', 55, 'Space');
+  const p = await drawTo(page, 'left', 75, 'Space');
+  expect(p.drawing && p.lives === 3 && p.embers.length > 0, 'a line half drawn, an Ember pair out', p);
+}
+
 // ---- The table ---------------------------------------------------------------
 
 export const SHOTS: Shot[] = [
@@ -347,17 +369,7 @@ export const SHOTS: Shot[] = [
     name: 'readme-playing',
     server: 'preview',
     setup: () => base(README),
-    prepare: async (page) => {
-      await startRun(page);
-      await firstClaim(page);
-      await slowClaim(page);
-      await walkToX(page, 100);
-      await waitFor(page, (p) => p.embers.length > 0, 40_000, 'an Ember pair');
-      await wait(page, 600);
-      await drawTo(page, 'down', 55, 'Space');
-      const p = await drawTo(page, 'left', 75, 'Space');
-      expect(p.drawing && p.lives === 3 && p.embers.length > 0, 'a line half drawn, an Ember pair out', p);
-    },
+    prepare: midRun,
   },
   {
     // The list over the still Title board: no replay is answered (the rows
@@ -873,6 +885,20 @@ export const SHOTS: Shot[] = [
       await finishGameOver(page);
       const result = await gameOverBest(page);
       expect(result.best === 'new-record', `a new record: ${JSON.stringify(result)}`);
+    },
+  },
+
+  // public/og-image.png: the card shown when the site's URL is shared
+  {
+    // readme-playing's run, with the board and the title laid over it (./ogImage.ts).
+    name: 'og-image',
+    out: 'public/og-image.png',
+    server: 'preview',
+    setup: () => base(OG_CARD),
+    prepare: async (page) => {
+      await midRun(page);
+      await expectWispsClearOfBoard(page);
+      await addOgOverlay(page);
     },
   },
 ];

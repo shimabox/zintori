@@ -64,7 +64,7 @@ npm test           # ユニットテスト（Vitest）
 npm run e2e        # E2E スモークテスト（Playwright）
 npm run lint       # ESLint
 npm run typecheck  # tsc --noEmit
-npm run docs:shots # 文書用スクリーンショット（docs/images/）の撮り直し
+npm run docs:shots # 文書用スクリーンショット（docs/images/）と共有時の画像（public/og-image.png）の撮り直し
 ```
 
 デバッグパネル、画面写真の撮り直し、ディレクトリ構成は [開発ガイド](docs/development.md) にあります。

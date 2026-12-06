@@ -1,11 +1,12 @@
-// Takes the screenshots in docs/images/ (`npm run docs:shots`): all of them,
-// or only the ones named on the command line
+// Takes the screenshots in docs/images/ and the shared link's card,
+// public/og-image.png (`npm run docs:shots`): all of them, or only the ones
+// named on the command line
 // (`npm run docs:shots -- hud wisp`; add `--log` to print the game state). Builds the game, serves it locally,
 // drives each screen on a faked clock with made-up ranking data and writes
 // the PNGs over the old ones. See SHOTS in ./shots.ts for each picture.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { constants } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import {
   DEV_PORT,
@@ -20,7 +21,10 @@ import {
 import { openPage, probe } from './page';
 import { SHOTS, type Shot } from './shots';
 
-const OUT_DIR = join(process.cwd(), 'docs', 'images');
+/** Where a shot's PNG goes: its own `out`, or docs/images/<name>.png. */
+function outPath(shot: Shot): string {
+  return join(process.cwd(), shot.out ?? join('docs', 'images', `${shot.name}.png`));
+}
 
 function assertNoOffsite(shot: Shot, offsite: string[]): void {
   if (offsite.length > 0) throw new Error(`${shot.name}: requests left this machine: ${offsite.join(', ')}`);
@@ -41,7 +45,7 @@ async function shoot(browser: Browser, servers: Record<Shot['server'], Server | 
     assertNoOffsite(shot, offsite);
     const png = await page.screenshot({ clip, animations: 'disabled', caret: 'hide', scale: 'device' });
     assertNoOffsite(shot, offsite);
-    writeFileSync(join(OUT_DIR, `${shot.name}.png`), png);
+    writeFileSync(outPath(shot), png);
     console.log(`shot ${shot.name}`);
   } finally {
     await context.close();
@@ -54,7 +58,7 @@ async function main(): Promise<void> {
   const unknown = names.filter((name) => !SHOTS.some((shot) => shot.name === name));
   if (unknown.length > 0) throw new Error(`unknown shot(s): ${unknown.join(', ')}`);
   const shots = names.length > 0 ? SHOTS.filter((shot) => names.includes(shot.name)) : SHOTS;
-  mkdirSync(OUT_DIR, { recursive: true });
+  for (const shot of shots) mkdirSync(dirname(outPath(shot)), { recursive: true });
 
   const needPreview = shots.some((shot) => shot.server === 'preview');
   const needDev = shots.some((shot) => shot.server === 'dev');

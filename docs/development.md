@@ -22,7 +22,7 @@ npm test           # ユニットテスト（Vitest）
 npm run e2e        # E2E スモークテスト（Playwright）
 npm run lint       # ESLint
 npm run typecheck  # tsc --noEmit
-npm run docs:shots # 文書用スクリーンショット（docs/images/）の撮り直し
+npm run docs:shots # 文書用スクリーンショット（docs/images/）と共有時の画像（public/og-image.png）の撮り直し
 ```
 
 `npm run e2e` と `npm run docs:shots` は Playwright の Chromium を使います。初めて流す前に `npx playwright install --with-deps chromium` で入れてください。
@@ -31,9 +31,15 @@ npm run docs:shots # 文書用スクリーンショット（docs/images/）の�
 
 `docs/images/` の画面写真（`readme-share-card.png` を除く）は `npm run docs:shots` で撮り直せます。ビルドしてローカルで配信し、偽装した時計と作りもののランキングで毎回同じ画面を撮ります（`npm run docs:shots -- hud wisp` のように名前を渡すとその画像だけ）。今の画像は macOS の Playwright Chromium で撮っています。画面が変わったら流し直してください。
 
+`npm run docs:shots` は、URL を貼ったときのカードの画像 `public/og-image.png`（1200×630。遊んでいる途中の画面に、題字 ZINTORI を載せた板を重ねたもの）も撮ります。それだけを撮るときは `npm run docs:shots -- og-image` です。
+
+撮影スクリプトはビルドしてから画像を書き出すので、撮った直後の `dist/`（`npm run preview` が配るもの）には撮る前の `og-image.png` が入っています。撮った結果は `public/og-image.png` を開いて確かめてください。`npm run preview` で確かめるときは、撮ったあとに `npm run build` を流します。
+
 ## アイコンと OG 画像の差し替え
 
-`public/` の `favicon.svg`、`apple-touch-icon.png`、`og-image.png` のどれかを差し替えたら、`index.html` の 3 つの URL に付けている版の印（`?v=081` の数字）を、3 つそろえて上げます。印を上げないと、古い絵を覚えているブラウザや SNS が、タブ、ホーム画面への追加、URL を貼ったときのカードで古い絵を使い続けます。
+`og-image.png` は手で作らず、撮影スクリプトで撮り直します（`npm run docs:shots -- og-image`、[文書用の画面写真の撮り直し](#文書用の画面写真の撮り直し)）。撮り直して絵が変わったら、下の版の印を上げます。
+
+`public/` の `favicon.svg`、`apple-touch-icon.png`、`og-image.png` のどれかを差し替えたら、`index.html` の 3 つの URL に付けている版の印（`?v=091` の数字）を、3 つそろえて上げます。印を上げないと、古い絵を覚えているブラウザや SNS が、タブ、ホーム画面への追加、URL を貼ったときのカードで古い絵を使い続けます。
 
 `apple-touch-icon.png` は `favicon.svg` を 180×180 に描き出したものです（`rsvg-convert -w 180 -h 180 public/favicon.svg -o public/apple-touch-icon.png`）。すでにホーム画面に追加されたアイコンは、印を上げても置き換わりません（追加し直すと新しい絵になります）。
 
