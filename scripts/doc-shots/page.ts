@@ -235,6 +235,8 @@ export interface Probe {
   demoHasRecord: boolean;
   demoShown: boolean;
   demoTicks: number | null;
+  /** The opacity the frame before the demo board was laid over it at on the last frame (0 once it has faded in). */
+  demoFade: number;
   ticks: number;
   /** Ticks played on the stage the run is on. */
   stageTicks: number;
@@ -272,6 +274,7 @@ const PROBE = `(() => {
     demoHasRecord: demo.hasRecord,
     demoShown: demo.shown,
     demoTicks: demo.ticks,
+    demoFade: demo.fade,
     ticks: s.getTotalTicks(),
     stageTicks: s.getStageTicks(),
     remaining: s.getRemainingTicks(),

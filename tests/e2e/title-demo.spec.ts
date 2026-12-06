@@ -6,7 +6,14 @@ import { test, expect, type Browser, type Page, type Route } from '@playwright/t
 import { GameSession } from '../../src/core/session';
 import { decodeRleToSamples, encodeRle, type InputSample } from '../../src/core/rle';
 import { getStageConfig } from '../../src/core/stage';
-import { RULESET_VERSION, REPLAY_FORMAT_VERSION } from '../../src/config';
+import {
+  RULESET_VERSION,
+  REPLAY_FORMAT_VERSION,
+  RENDER_SCALE,
+  GRID_WIDTH,
+  TITLE_DEMO_FADE_IN_TICKS,
+  TITLE_DEMO_LABEL_OPACITY,
+} from '../../src/config';
 import { advanceUntil, loseAllLivesToIgniter } from './support/fakeClock';
 import { installFakeAudio } from './support/fakeAudio';
 import { expectFieldFitsGameRoot } from './support/fieldLayout';
@@ -25,6 +32,8 @@ interface DemoProbe {
   ticks: number | null;
   marker: { x: number; y: number } | null;
   veil: number;
+  /** The opacity the frame before the demo board was laid over it at on the last frame (0 for none). */
+  fade: number;
   status: string | null;
   surgeLevel: number | null;
 }
@@ -294,6 +303,103 @@ async function waitForDemo(page: Page, maxMs = 6000): Promise<void> {
   await page.clock.runFor(FRAME_MS * 2);
 }
 
+/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished picture or the DEMO tag's opacity. */
+async function untilFadedIn(page: Page): Promise<void> {
+  await advanceUntil(page, async () => {
+    const d = await demo(page);
+    return d.shown && d.fade === 0;
+  }, 2000, FRAME_MS);
+}
+
+/** The DEMO tag's opacity as shown. */
+const labelOpacity = (page: Page) => page.locator('#title-demo-label').evaluate((el) => Number(getComputedStyle(el).opacity));
+
+/**
+ * From a frame without the demo board, runs the clock 1ms at a time (so no
+ * step draws two frames) to the first frame that draws it — the hook's veil,
+ * the last frame drawn's, above 0 — and returns the hook's state and the DEMO
+ * tag's opacity on that very frame. It waits on the veil, not the fade, so a
+ * fade that starts a frame late is seen as one.
+ */
+async function firstDemoFrame(page: Page, maxMs = 6000): Promise<{ state: DemoProbe; tag: number }> {
+  expect((await demo(page)).veil, 'the last frame drawn has no demo board').toBe(0);
+  await advanceUntil(page, async () => (await demo(page)).veil > 0, maxMs, 1);
+  return { state: await demo(page), tag: await labelOpacity(page) };
+}
+
+/** On the first frame that draws the demo board: the frame before it laid over it nearly opaque, the DEMO tag nearly clear. */
+function expectFadeStarting(first: { state: DemoProbe; tag: number }): void {
+  expect(first.state.shown).toBe(true);
+  expect(first.state.veil).toBeCloseTo(0.55, 5);
+  expect(first.state.fade).toBeGreaterThan(0.9);
+  expect(first.state.fade).toBeLessThanOrEqual(1);
+  expect(first.tag).toBeLessThan(TITLE_DEMO_LABEL_OPACITY);
+  expect(first.tag).toBeCloseTo(TITLE_DEMO_LABEL_OPACITY * (1 - first.state.fade), 5);
+}
+
+/**
+ * Records every picture of the whole canvas laid over #game-canvas pixel for
+ * pixel at an opacity below 1 (window.__fadeDraws__: its opacity), so a test
+ * can see the frame before the demo board drawn over it, or not.
+ */
+async function recordFadeDraws(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const draws: number[] = [];
+    (window as unknown as { __fadeDraws__: number[] }).__fadeDraws__ = draws;
+    const drawImage = CanvasRenderingContext2D.prototype.drawImage as (...args: unknown[]) => void;
+    CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...args: unknown[]) {
+      const image = args[0];
+      const target = this.canvas;
+      if (
+        target.id === 'game-canvas' &&
+        image instanceof HTMLCanvasElement &&
+        image !== target &&
+        image.width === target.width &&
+        image.height === target.height &&
+        args.length === 3 &&
+        args[1] === 0 &&
+        args[2] === 0 &&
+        this.getTransform().isIdentity &&
+        this.globalAlpha < 1
+      ) {
+        draws.push(this.globalAlpha);
+      }
+      return drawImage.apply(this, args);
+    } as typeof CanvasRenderingContext2D.prototype.drawImage;
+  });
+}
+
+const takeFadeDraws = (page: Page) =>
+  page.evaluate(() => {
+    const draws = (window as unknown as { __fadeDraws__: number[] }).__fadeDraws__;
+    return draws.splice(0, draws.length);
+  });
+
+/**
+ * The green channel along the field's top border (cell row 0), every
+ * canvas pixel across it: bright on the still board, darkened by the veil on
+ * the demo board.
+ */
+const topBorderGreens = (page: Page) =>
+  page.evaluate(
+    ({ cellPx, gridWidth }) => {
+      const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+      const ctx = canvas.getContext('2d')!;
+      const scale = canvas.width / (cellPx * gridWidth);
+      const y = Math.floor(cellPx * 0.5 * scale);
+      const data = ctx.getImageData(0, y, canvas.width, 1).data;
+      const greens: number[] = [];
+      for (let i = 1; i < data.length; i += 4) greens.push(data[i]);
+      return greens;
+    },
+    { cellPx: RENDER_SCALE, gridWidth: GRID_WIDTH }
+  );
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
 /** Records every sound the page would play (window.__game__.sfx), so a test can assert there were none. */
 async function recordSounds(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -346,8 +452,11 @@ test.describe('title demo', () => {
     await waitForDemo(page);
     expect(asked).toEqual(['row0']);
     await page.clock.runFor(FRAME_MS * 2);
+    // The finished picture, once the demo board has faded in.
+    await untilFadedIn(page);
     const first = await demo(page);
     expect(first.veil).toBeCloseTo(0.55, 5);
+    expect(await labelOpacity(page)).toBe(TITLE_DEMO_LABEL_OPACITY);
     // The demo run starts its stage with no start cue around its marker.
     const startCue = () => page.evaluate(() => (window as unknown as { __game__: GameHook }).__game__.getStartCue());
     expect(await startCue()).toBeNull();
@@ -439,6 +548,101 @@ test.describe('title demo', () => {
     await page.clock.runFor(FRAME_MS * 2);
     await expect(page.locator('#title-demo-label')).toBeVisible();
     expect((await demo(page)).ticks!).toBeLessThan(10);
+  });
+
+  test('the demo board fades in over 0.4s: the still board laid over it, fading in a straight line, while the demo plays on', async ({ page }) => {
+    await recordFadeDraws(page);
+    await mockBoard(page, fullBoard());
+    // The replay held back until the still board is read.
+    const { release } = await mockHeldReplays(page);
+    await open(page);
+    await expectNoDemoYet(page);
+    const still = await topBorderGreens(page);
+    expect(await takeFadeDraws(page)).toEqual([]);
+    release();
+
+    // The first frame that draws the demo board: the still board over it,
+    // nearly opaque; the tag nearly clear.
+    const firstFrame = await firstDemoFrame(page);
+    expectFadeStarting(firstFrame);
+    const first = firstFrame.state;
+    await takeFadeDraws(page);
+
+    // Halfway: the demo has played on, and the still board is half laid
+    // over it, in a straight line from where the fade started.
+    await page.clock.runFor((TITLE_DEMO_FADE_IN_TICKS / 2) * FRAME_MS);
+    const mid = await demo(page);
+    expect(mid.shown).toBe(true);
+    expect(mid.fade).toBeGreaterThan(0);
+    expect(mid.ticks!).toBeGreaterThan(first.ticks!);
+    expect(mid.fade).toBeGreaterThan(0.2);
+    expect(mid.fade).toBeLessThan(0.8);
+    const k = mid.ticks! - first.ticks!;
+    expect(mid.fade).toBeCloseTo(first.fade - k / TITLE_DEMO_FADE_IN_TICKS, 5);
+    expect(await labelOpacity(page)).toBeCloseTo(TITLE_DEMO_LABEL_OPACITY * (1 - mid.fade), 5);
+    const midDraws = await takeFadeDraws(page);
+    expect(midDraws.length).toBeGreaterThan(0);
+    expect(midDraws[midDraws.length - 1]).toBeCloseTo(mid.fade, 5);
+    const between = await topBorderGreens(page);
+
+    // A little past 0.4s: faded in, the tag at its full opacity.
+    await page.clock.runFor(TITLE_DEMO_FADE_IN_TICKS * FRAME_MS);
+    const end = await demo(page);
+    expect(end.shown).toBe(true);
+    expect(end.fade).toBe(0);
+    expect(end.veil).toBeCloseTo(0.55, 5);
+    expect(await labelOpacity(page)).toBe(TITLE_DEMO_LABEL_OPACITY);
+    // The rest of the fade drew the still board ever fainter; nothing after it.
+    const rest = await takeFadeDraws(page);
+    expect(rest.length).toBeGreaterThan(0);
+    for (let i = 1; i < rest.length; i++) expect(rest[i]).toBeLessThanOrEqual(rest[i - 1]);
+    const faded = await topBorderGreens(page);
+    await page.clock.runFor(FRAME_MS * 3);
+    expect(await takeFadeDraws(page)).toEqual([]);
+
+    // On the canvas, halfway: along the top border, where the veil darkens
+    // the demo board, each pixel sits between the still board's and the
+    // demo board's, as far along as the fade says.
+    const darkened = still.map((_, i) => i).filter((i) => still[i] - faded[i] > 40);
+    expect(darkened.length).toBeGreaterThan(still.length / 2);
+    for (const i of darkened) {
+      expect(between[i]).toBeLessThan(still[i]);
+      expect(between[i]).toBeGreaterThan(faded[i]);
+    }
+    const along = median(darkened.map((i) => (between[i] - faded[i]) / (still[i] - faded[i])));
+    expect(along).toBeGreaterThan(mid.fade - 0.1);
+    expect(along).toBeLessThan(mid.fade + 0.1);
+  });
+
+  test('a run started during the fade drops it: the next frame has no veil, no still board over it, no tag', async ({ page }) => {
+    await recordFadeDraws(page);
+    await mockBoard(page, fullBoard());
+    // The replay held back until the page is open, so the first demo frame is seen.
+    const { release } = await mockHeldReplays(page);
+    await open(page);
+    release();
+    expectFadeStarting(await firstDemoFrame(page));
+    await page.clock.runFor(8 * FRAME_MS);
+    const during = await demo(page);
+    expect(during.fade).toBeGreaterThan(0);
+    expect(during.fade).toBeLessThan(1);
+    await page.keyboard.press('Enter');
+    // One frame at a time, to the first one with the run playing.
+    for (let frames = 0; ; frames++) {
+      expect(frames, 'the run starts').toBeLessThan(30);
+      await takeFadeDraws(page);
+      await page.clock.runFor(16);
+      if ((await live(page)).status === 'playing') break;
+    }
+    const after = await demo(page);
+    expect(after.shown).toBe(false);
+    expect(after.fade).toBe(0);
+    expect(after.veil).toBe(0);
+    expect(await takeFadeDraws(page)).toEqual([]);
+    await expect(page.locator('#title-demo-label')).toBeHidden();
+    await page.clock.runFor(500);
+    expect((await demo(page)).fade).toBe(0);
+    expect(await takeFadeDraws(page)).toEqual([]);
   });
 
   test('an Enter during the demo starts the very run a page without the demo starts, with the live board unveiled', async ({ browser }) => {
@@ -533,13 +737,18 @@ test.describe('title demo', () => {
     // 1ms at a time: the demo's engine is built again as soon as Title is back.
     await advanceUntil(page, async () => (await live(page)).status === 'title', 2000, 1);
     expect((await demo(page)).shown).toBe(false);
-    await waitForDemo(page);
+    // The first frame that draws the demo board again.
+    const firstFrame = await firstDemoFrame(page);
     // From the start, not resumed: how many ticks play before the check
     // varies with when the engine's build lands, so compare with a margin.
-    const again = (await demo(page)).ticks!;
-    expect(again).toBeLessThan(20);
-    expect(again).toBeLessThan(before);
+    const again = firstFrame.state;
+    expect(again.ticks!).toBeLessThan(20);
+    expect(again.ticks!).toBeLessThan(before);
+    // Back from a run, the demo board fades in again, from its first frame.
+    expectFadeStarting(firstFrame);
+    await untilFadedIn(page);
     await expect(page.locator('#title-demo-label')).toBeVisible();
+    expect(await labelOpacity(page)).toBe(TITLE_DEMO_LABEL_OPACITY);
     expect(asked).toEqual(['row0']);
   });
 
@@ -551,9 +760,25 @@ test.describe('title demo', () => {
     await advanceUntil(page, async () => (await demo(page)).state === 'ended', 20_000, 250);
     const end = await demo(page);
     expect(end.shown).toBe(true);
+    expect(end.fade).toBe(0);
     await page.clock.runFor(1000); // within the 2s end hold
-    expect(await demo(page)).toMatchObject({ state: 'ended', shown: true, ticks: end.ticks, marker: end.marker });
-    await advanceUntil(page, async () => (await demo(page)).state === 'playing', 4000);
+    expect(await demo(page)).toMatchObject({ state: 'ended', shown: true, ticks: end.ticks, marker: end.marker, fade: 0 });
+    // One frame at a time through the start of the next playback, and a
+    // little after it: no fade-in, the tag at its full opacity throughout.
+    const fades: number[] = [];
+    const tags: number[] = [];
+    let after = 0;
+    for (let elapsed = 0; after < 10; elapsed += FRAME_MS) {
+      expect(elapsed, 'the next playback starts').toBeLessThan(4000);
+      await page.clock.runFor(FRAME_MS);
+      const now = await demo(page);
+      expect(now.shown).toBe(true);
+      fades.push(now.fade);
+      tags.push(await labelOpacity(page));
+      if (now.state === 'playing') after++;
+    }
+    expect(fades.every((f) => f === 0)).toBe(true);
+    expect(tags.every((o) => o === TITLE_DEMO_LABEL_OPACITY)).toBe(true);
     expect((await demo(page)).ticks!).toBeLessThan(end.ticks!);
     await expect(page.locator('#title-demo-label')).toBeVisible();
     expect(asked).toEqual(['row0']);
@@ -586,13 +811,15 @@ test.describe('title demo', () => {
     );
     expect(ribbons).toBe(DEMO_WISP_COUNTS[0]);
     await page.getByRole('button', { name: 'EXIT' }).click();
-    await page.clock.runFor(200);
+    // The first frame that draws the demo board again (the last one drawn was the replay's).
+    const firstFrame = await firstDemoFrame(page);
     await expect(page.getByRole('button', { name: 'CLOSE' })).toBeVisible(); // EXIT goes back to the list
-    await waitForDemo(page);
     // From the start, not resumed (with a margin for the build, as above).
-    const again = (await demo(page)).ticks!;
-    expect(again).toBeLessThan(20);
-    expect(again).toBeLessThan(before);
+    const again = firstFrame.state;
+    expect(again.ticks!).toBeLessThan(20);
+    expect(again.ticks!).toBeLessThan(before);
+    // Back from the ranking REPLAY, the demo board fades in again, from its first frame.
+    expectFadeStarting(firstFrame);
     // The demo's one request and the ranking REPLAY's own.
     expect(asked).toEqual(['row0', 'row0']);
   });
@@ -747,6 +974,8 @@ async function openDemo(browser: Browser, c: (typeof LAYOUTS)[number], locale: s
   release();
   await waitForDemo(page);
   await page.clock.runFor(FRAME_MS * 2);
+  // The layout read with the demo board faded in.
+  await untilFadedIn(page);
   return { context, page, fieldBefore, modeBefore };
 }
 

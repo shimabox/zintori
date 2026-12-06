@@ -201,7 +201,7 @@ async function titleDemo(page: Page, opened: OpenPage): Promise<void> {
   await settle(page, `window.__game__.getTitleDemo().hasRecord`, 'the demo has read its replay');
   await stepTimers(page, `window.__game__.getTitleDemo().state === 'playing'`, 'the demo is built');
   await runTo(page, TITLE_DEMO_SHOT_AT_MS, 'the picture');
-  await expectState(page, (p) => p.status === 'title' && p.demoState === 'playing' && p.demoShown, 'the Title demo playing');
+  await expectState(page, (p) => p.status === 'title' && p.demoState === 'playing' && p.demoShown && p.demoFade === 0, 'the Title demo playing, faded in');
 }
 
 /** RANKING opened on the Title screen and its rows drawn. */

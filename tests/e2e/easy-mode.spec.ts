@@ -66,7 +66,7 @@ type Hook = {
   getStartCue: () => unknown;
   getConfirmCount: () => number;
   getPlayLog: () => PlayRecord[];
-  getTitleDemo: () => { state: string; shown: boolean };
+  getTitleDemo: () => { state: string; shown: boolean; fade: number };
   getGameOverResult: () => { active: boolean; highlight: string | null; prompt: boolean; best: string | null };
 };
 
@@ -531,6 +531,11 @@ async function untilDemoShown(page: Page): Promise<void> {
   await expect(page.locator('#title-demo-label')).toBeVisible();
 }
 
+/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished layout. */
+async function untilDemoFadedIn(page: Page): Promise<void> {
+  await advanceUntil(page, async () => (await g(page, (h) => h.getTitleDemo().shown && h.getTitleDemo().fade === 0)) === true, 2_000, FRAME_MS);
+}
+
 const LAYOUTS = [
   { name: '1280x800', viewport: { width: 1280, height: 800 }, hasTouch: false, below: false },
   { name: '390x844 touch', viewport: { width: 390, height: 844 }, hasTouch: true, below: false },
@@ -577,7 +582,8 @@ for (const layout of LAYOUTS) {
     await mockBoardWithReplay(page);
     await open(page);
     await untilDemoShown(page);
-    const viewport = { left: 0, top: 0, right: layout.viewport.width, bottom: layout.viewport.height, width: 0, height: 0 };
+    await untilDemoFadedIn(page);
+    const viewport ={ left: 0, top: 0, right: layout.viewport.width, bottom: layout.viewport.height, width: 0, height: 0 };
 
     const check = async (label: string) => {
       const b = await boxesOf(page, TITLE_BOXES);

@@ -45,7 +45,7 @@ type Hook = {
   };
   fx: { tick: () => void };
   getConfirmCount: () => number;
-  getTitleDemo: () => { state: string; shown: boolean };
+  getTitleDemo: () => { state: string; shown: boolean; fade: number };
 };
 
 const APP_URL = 'http://localhost:4173/';
@@ -166,6 +166,11 @@ async function mockBoardWithReplay(page: Page, held?: Promise<void>): Promise<{ 
 async function untilDemoShown(page: Page): Promise<void> {
   await advanceUntil(page, async () => (await g(page, (h) => h.getTitleDemo().shown)) === true, 5_000, 100);
   await expect(page.locator('#title-demo-label')).toBeVisible();
+}
+
+/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished layout. */
+async function untilDemoFadedIn(page: Page): Promise<void> {
+  await advanceUntil(page, async () => (await g(page, (h) => h.getTitleDemo().shown && h.getTitleDemo().fade === 0)) === true, 2_000, FRAME_MS);
 }
 
 interface Layout {
@@ -309,6 +314,7 @@ for (const layout of UNDER_TEXT_LAYOUTS) {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `${layout.name} ${lang}`;
       expectOneRow(l, label);
@@ -341,6 +347,7 @@ test.describe('under the field at 667x375', () => {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `667x375 ${lang}`;
       expectOneRow(l, label);
@@ -372,6 +379,7 @@ test.describe('at the 200px field (731x375)', () => {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `731x375 ${lang}`;
       expectOneRow(l, label);
@@ -390,6 +398,7 @@ test('on a very narrow centre column (568x320): the buttons stacked, whole, pres
   await mockBoardWithReplay(page);
   await open(page);
   await untilDemoShown(page);
+  await untilDemoFadedIn(page);
   const l = await titleLayout(page);
   const label = '568x320';
   const [how, ranking, mode] = l.buttons;
@@ -421,6 +430,7 @@ test.describe('a field held to its size by a short window (500x450)', () => {
     await mockBoardWithReplay(page);
     await open(page);
     await untilDemoShown(page);
+    await untilDemoFadedIn(page);
     const l = await titleLayout(page);
     const label = '500x450';
     expectOneRow(l, label);
@@ -500,6 +510,7 @@ test.describe('the row follows the title text', () => {
     await mockBoardWithReplay(page);
     await open(page);
     await untilDemoShown(page);
+    await untilDemoFadedIn(page);
     const before = await titleLayout(page);
     expect(actualPlacement(before)).toBe('under-text');
     // The page's own resize handling runs on the resize event.

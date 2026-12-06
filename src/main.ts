@@ -37,6 +37,8 @@ import { StageResultTally, StageResultCounter, stageResultScreen } from './stage
 import { initGameOverModal, GameOverModal } from './ui/gameOverModal';
 import { base64ToBytes, initRankingUI, isReplayPayloadPlayable, RankingUI } from './ui/ranking';
 import { TitleDemo } from './titleDemo';
+import { TitleDemoFadeIn } from './titleDemoFade';
+import { CanvasSnapshot } from './render/canvasSnapshot';
 import { FxDirector, FxFrame } from './fx/director';
 import { missReasonKey } from './fx/missReason';
 import type { MissFeedback } from './core/feedback';
@@ -78,6 +80,8 @@ import {
   GAMEOVER_MODAL_TINY_BELOW_PX,
   TITLE_DEMO_END_HOLD_TICKS,
   TITLE_DEMO_DIM_ALPHA,
+  TITLE_DEMO_FADE_IN_TICKS,
+  TITLE_DEMO_LABEL_OPACITY,
   TITLE_DEMO_LABEL_COMPACT_BELOW_PX,
   TITLE_DEMO_LABEL_FONT_PX,
   TITLE_DEMO_LABEL_FONT_COMPACT_PX,
@@ -160,6 +164,11 @@ declare global {
         marker: { x: number; y: number } | null;
         /** The veil's opacity on the last frame drawn (0 for none). */
         veil: number;
+        /**
+         * The opacity the frame before the demo board was laid over it at on
+         * the last frame drawn, while the demo board fades in (0 for none).
+         */
+        fade: number;
         /** The demo session's status and its stage's Wisp surge level, while it is shown. */
         status: string | null;
         surgeLevel: number | null;
@@ -407,7 +416,7 @@ function getTitleDemoLabelElement(wrap: HTMLDivElement): HTMLDivElement {
     label.style.lineHeight = '1';
     label.style.letterSpacing = '0.1em';
     label.style.color = HUD_TEXT_COLOR;
-    label.style.opacity = '0.7';
+    label.style.opacity = String(TITLE_DEMO_LABEL_OPACITY);
     label.style.textShadow = `0 0 6px ${HUD_ACCENT_COLOR}`;
     label.style.whiteSpace = 'nowrap';
     label.style.pointerEvents = 'none';
@@ -685,10 +694,24 @@ const replayStageClearHold = new ReplayStageClearHold(REPLAY_STAGE_CLEAR_HOLD_TI
 // the sounds, the input and everything the live run keeps stay the live
 // run's. Stepped once per tick in update(), after the live tick, so the tick
 // that starts a run already draws the live board.
+// The demo board fades in (src/titleDemoFade.ts): on the first frame that
+// shows it after one that did not, the canvas — still holding that frame —
+// is copied, and for TITLE_DEMO_FADE_IN_TICKS ticks the copy is laid over the
+// demo board at a falling opacity while the DEMO tag's rises; the demo plays
+// on under it from its first tick. A frame without the demo board (a run
+// starts, a ranking replay opens) drops the fade at once, with nothing of it
+// left on the canvas. Moving on to the next playback does not fade: the
+// demo board stays on screen through it.
 let titleDemo: TitleDemo<ReplayEngine>;
 let titleDemoLabel: HTMLDivElement;
 let titleDemoWasShown = false;
 let titleDemoLabelShown = false;
+let titleDemoLabelOpacity = TITLE_DEMO_LABEL_OPACITY;
+const titleDemoFade = new TitleDemoFadeIn(TITLE_DEMO_FADE_IN_TICKS);
+const titleDemoFadeFrom = new CanvasSnapshot(() => document.createElement('canvas'));
+// The opacity the frame before the demo board was laid over it at on the last frame drawn (0 for none).
+let lastTitleDemoFadeAlpha = 0;
+let boardCtx: CanvasRenderingContext2D | null = null;
 // TIME countdown warning sounds for the live run — see src/timeWarningCue.ts.
 const timeWarningCueTracker = new TimeWarningCueTracker();
 // Impact feedback of the live run (src/fx/): the hit stop that briefly
@@ -988,6 +1011,7 @@ function init(): void {
   const canvasWrap = getCanvasWrapElement(gameRoot);
   canvas = getCanvasElement(canvasWrap);
   renderer = new Renderer(canvas);
+  boardCtx = canvas.getContext('2d');
   // The pause keys, listened to before KeyboardInput below so that a press
   // which pauses or resumes is already known to it as one to leave out.
   window.addEventListener('keydown', (event) => {
@@ -1220,6 +1244,7 @@ function init(): void {
         ticks: demoSession?.getTotalTicks() ?? null,
         marker: marker ? { x: marker.x, y: marker.y } : null,
         veil: renderer.getLastVeilAlpha(),
+        fade: lastTitleDemoFadeAlpha,
         status: demoSession?.getStatus() ?? null,
         surgeLevel: demoSession?.getGame().getWispSurgeLevel() ?? null,
       };
@@ -1966,6 +1991,8 @@ function update(): void {
   if (viewMode !== 'replay') updateLive();
   else updateReplay();
   stepTitleDemo();
+  // The demo board's fade-in counts game ticks (see `titleDemo`).
+  titleDemoFade.tick();
 }
 
 // The Title demo's engine whose board is on screen now, or null
@@ -2338,6 +2365,29 @@ function syncHudDifficulty(): void {
   fitCanvasToViewport();
 }
 
+// The demo board's fade-in on the frame just drawn (see `titleDemo`): the
+// frame before it laid over the board, pixel for pixel, at the fade's
+// opacity, and the DEMO tag at the opacity it has risen to. A fade whose copy
+// no longer fits the canvas (its pixel size changed) is dropped; once the
+// fade is over or dropped the copy is let go.
+function drawTitleDemoFade(demoShown: boolean): void {
+  const ctx = boardCtx;
+  let alpha = titleDemoFade.alpha();
+  if (alpha > 0 && (!ctx || !titleDemoFadeFrom.fits(canvas))) {
+    titleDemoFade.cancel();
+    alpha = 0;
+  }
+  if (ctx && alpha > 0) titleDemoFadeFrom.drawOver(ctx, alpha);
+  else titleDemoFadeFrom.clear();
+  lastTitleDemoFadeAlpha = alpha;
+  // Written every frame the tag shows, from the ticks (not a CSS transition).
+  const labelOpacity = demoShown ? TITLE_DEMO_LABEL_OPACITY * (1 - alpha) : TITLE_DEMO_LABEL_OPACITY;
+  if (labelOpacity !== titleDemoLabelOpacity) {
+    titleDemoLabelOpacity = labelOpacity;
+    titleDemoLabel.style.opacity = String(labelOpacity);
+  }
+}
+
 // Render the current game state, including the HUD and any Title/StageClear/GameOver screen.
 function renderFrame(): void {
   syncHudDifficulty();
@@ -2393,6 +2443,9 @@ function renderFrame(): void {
   renderer.setFxAvoidBand(fxFrame && (fxFrame.stageTitle || fxFrame.claimTags.length > 0) ? hintBarAvoidBand() : null);
   renderer.setReducedMotion(reducedMotion);
 
+  // The demo board's fade-in starts on this frame: copy the frame before it
+  // while the canvas still holds it.
+  if (titleDemoFade.frame(demoEngine !== null) && !titleDemoFadeFrom.capture(canvas)) titleDemoFade.cancel();
   renderer.render(
     boardGame.getField(),
     boardGame.getMarker().getPosition(),
@@ -2405,6 +2458,7 @@ function renderFrame(): void {
     markerVisible,
     renderedFxFrame(fxFrame, demoEngine !== null)
   );
+  drawTitleDemoFade(demoEngine !== null);
   // The travelling multiplier crosses the field outside #canvas-wrap, so the
   // pause screen does not cover it: it is not drawn while paused.
   renderMultiplierFx(paused && fxFrame ? { ...fxFrame, multiplierFly: null } : fxFrame);
