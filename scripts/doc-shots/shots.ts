@@ -24,6 +24,7 @@ import {
 } from '../../src/config';
 import { demoReplayPayload } from './demoReplay';
 import { ALL_HINTS, probe, type OpenPage, type PageSetup, type Probe, type RankingEntry, type Viewport } from './page';
+import { addOgOverlay, expectWispsClearOfBoard } from './ogImage';
 import { installSurgeRun, playSurgeRunTo, SURGE_RUN_SEED } from './surgeRun';
 import {
   advanceUntilShown,
@@ -66,6 +67,8 @@ const TITLE: Viewport = { width: 900, height: 760, touch: false };
 const DEBUG: Viewport = { width: 1280, height: 840, touch: false };
 const PORTRAIT: Viewport = { width: 390, height: 844, touch: true };
 const LANDSCAPE: Viewport = { width: 844, height: 390, touch: true };
+/** The shared link's card: 1200×630 image px. */
+const OG_CARD: Viewport = { width: 1200, height: 630, touch: false, deviceScale: 1 };
 
 const SAVED_BEST = 18349;
 
@@ -881,6 +884,20 @@ export const SHOTS: Shot[] = [
       await finishGameOver(page);
       const result = await gameOverBest(page);
       expect(result.best === 'new-record', `a new record: ${JSON.stringify(result)}`);
+    },
+  },
+
+  // public/og-image.png: the card shown when the site's URL is shared
+  {
+    // readme-playing's run, with the board and the title laid over it (./ogImage.ts).
+    name: 'og-image',
+    out: 'public/og-image.png',
+    server: 'preview',
+    setup: () => base(OG_CARD),
+    prepare: async (page) => {
+      await midRun(page);
+      await expectWispsClearOfBoard(page);
+      await addOgOverlay(page);
     },
   },
 ];
