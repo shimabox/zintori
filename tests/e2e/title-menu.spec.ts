@@ -45,7 +45,7 @@ type Hook = {
   };
   fx: { tick: () => void };
   getConfirmCount: () => number;
-  getTitleDemo: () => { state: string; shown: boolean };
+  getTitleDemo: () => { state: string; shown: boolean; fade: number };
 };
 
 const APP_URL = 'http://localhost:4173/';
@@ -131,8 +131,12 @@ const DEMO_PAYLOAD = JSON.stringify({
   replayFormatVersion: REPLAY_FORMAT_VERSION,
 });
 
-/** Mocks the board (row 0 with a replay); returns a counter of the board's GETs. */
-async function mockBoardWithReplay(page: Page): Promise<{ reads: number }> {
+/**
+ * Mocks the board (row 0 with a replay); returns a counter of the board's
+ * GETs. With `held`, the replay's answer waits until the promise settles:
+ * the demo asks for it on the Title screen's first ticks.
+ */
+async function mockBoardWithReplay(page: Page, held?: Promise<void>): Promise<{ reads: number }> {
   const counter = { reads: 0 };
   const entries = Array.from({ length: 10 }, (_, i) => ({
     id: `row${i}`,
@@ -152,13 +156,21 @@ async function mockBoardWithReplay(page: Page): Promise<{ reads: number }> {
       body: JSON.stringify({ seasonId: 1, rulesetVersion: RULESET_VERSION, entries, displayEntries: entries.map((e) => ({ ...e, status: 'verified' })) }),
     });
   });
-  await page.route('**/api/ranking/*/replay', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: DEMO_PAYLOAD }));
+  await page.route('**/api/ranking/*/replay', async (route) => {
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: DEMO_PAYLOAD });
+  });
   return counter;
 }
 
 async function untilDemoShown(page: Page): Promise<void> {
   await advanceUntil(page, async () => (await g(page, (h) => h.getTitleDemo().shown)) === true, 5_000, 100);
   await expect(page.locator('#title-demo-label')).toBeVisible();
+}
+
+/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished layout. */
+async function untilDemoFadedIn(page: Page): Promise<void> {
+  await advanceUntil(page, async () => (await g(page, (h) => h.getTitleDemo().shown && h.getTitleDemo().fade === 0)) === true, 2_000, FRAME_MS);
 }
 
 interface Layout {
@@ -302,6 +314,7 @@ for (const layout of UNDER_TEXT_LAYOUTS) {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `${layout.name} ${lang}`;
       expectOneRow(l, label);
@@ -334,6 +347,7 @@ test.describe('under the field at 667x375', () => {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `667x375 ${lang}`;
       expectOneRow(l, label);
@@ -365,6 +379,7 @@ test.describe('at the 200px field (731x375)', () => {
       await mockBoardWithReplay(page);
       await open(page, `?lang=${lang}`);
       await untilDemoShown(page);
+      await untilDemoFadedIn(page);
       const l = await titleLayout(page);
       const label = `731x375 ${lang}`;
       expectOneRow(l, label);
@@ -383,6 +398,7 @@ test('on a very narrow centre column (568x320): the buttons stacked, whole, pres
   await mockBoardWithReplay(page);
   await open(page);
   await untilDemoShown(page);
+  await untilDemoFadedIn(page);
   const l = await titleLayout(page);
   const label = '568x320';
   const [how, ranking, mode] = l.buttons;
@@ -414,6 +430,7 @@ test.describe('a field held to its size by a short window (500x450)', () => {
     await mockBoardWithReplay(page);
     await open(page);
     await untilDemoShown(page);
+    await untilDemoFadedIn(page);
     const l = await titleLayout(page);
     const label = '500x450';
     expectOneRow(l, label);
@@ -493,6 +510,7 @@ test.describe('the row follows the title text', () => {
     await mockBoardWithReplay(page);
     await open(page);
     await untilDemoShown(page);
+    await untilDemoFadedIn(page);
     const before = await titleLayout(page);
     expect(actualPlacement(before)).toBe('under-text');
     // The page's own resize handling runs on the resize event.
@@ -648,10 +666,17 @@ test.describe('the keys', () => {
 // When the row shows.
 
 test('the row shows on the live Title screen, under the demo too, and nowhere else', async ({ page }) => {
-  await mockBoardWithReplay(page);
+  // The replay held back until the row is checked on the still board.
+  let release!: () => void;
+  await mockBoardWithReplay(page, new Promise<void>((resolve) => (release = resolve)));
   await open(page);
   const row = page.locator('#title-menu');
+  // The still board: no demo board yet, the DEMO tag already up over it.
+  expect(await g(page, (h) => h.getTitleDemo().shown)).toBe(false);
+  expect(await g(page, (h) => h.getTitleDemo().fade)).toBe(0);
+  await expect(page.locator('#title-demo-label')).toBeVisible();
   await expect(row).toBeVisible();
+  release();
   await untilDemoShown(page);
   await expect(row).toBeVisible();
   for (const s of MENU_BUTTONS) await expect(page.locator(s)).toBeVisible();

@@ -12,8 +12,9 @@
 // dropped, so it makes no sound.
 //
 // The life of a demo:
-// - waiting: on the live Title screen it counts ticks; after startDelayTicks,
-//   with at least one candidate, it starts preparing.
+// - waiting: on the first tick on the live Title screen that has at least one
+//   candidate (or a record kept from before), it starts preparing; with no
+//   candidate yet it waits for the board's answer.
 // - preparing: fetches the candidates' replays in board order (each at most
 //   once per page), keeps the first one this build can play, and builds an
 //   engine from it. A failed fetch, an unplayable payload or a failed build
@@ -26,7 +27,8 @@
 // - off: for the rest of the page load.
 // Leaving the Title screen (a run starts, a ranking replay opens) or losing
 // permission (reduced motion turned on) drops the engines, aborts any build
-// in progress and goes back to waiting; the fetched record is kept.
+// in progress and goes back to waiting; the fetched record is kept, and back
+// on the Title screen an engine is built from it again at once.
 import type { SessionStatus } from './core/session';
 import { ReplayStageClearHold } from './replayStageClearHold';
 
@@ -56,7 +58,6 @@ export interface TitleDemoDeps<E extends TitleDemoEngine> {
   decode(rleBase64: string): Uint8Array;
   /** ReplayEngine.create(); rejects when `signal` aborts it. */
   createEngine(record: TitleDemoRecord, signal: AbortSignal): Promise<E>;
-  startDelayTicks: number;
   endHoldTicks: number;
   stageClearHoldTicks: number;
 }
@@ -74,7 +75,6 @@ export type TitleDemoState = 'waiting' | 'preparing' | 'playing' | 'ended' | 'of
 
 export class TitleDemo<E extends TitleDemoEngine> {
   private state: TitleDemoState = 'waiting';
-  private titleTicks = 0;
   private endTicks = 0;
   // Bumped whenever the demo leaves a preparing/ended state, so an async
   // result that belongs to an abandoned attempt is dropped.
@@ -103,6 +103,14 @@ export class TitleDemo<E extends TitleDemoEngine> {
     return this.state;
   }
 
+  /**
+   * A replay has been fetched and read: an engine is being built from it, or
+   * has been. Read only (the E2E hook), to tell the fetch from the build.
+   */
+  hasRecord(): boolean {
+    return this.record !== null || this.fetched !== null;
+  }
+
   /** The engine to draw this frame (playing, or holding the last board), else null. */
   getShownEngine(): E | null {
     return this.state === 'playing' || this.state === 'ended' ? this.engine : null;
@@ -117,8 +125,6 @@ export class TitleDemo<E extends TitleDemoEngine> {
     }
     switch (this.state) {
       case 'waiting':
-        this.titleTicks++;
-        if (this.titleTicks < this.deps.startDelayTicks) return;
         if (this.record === null && this.fetched === null) {
           if (this.candidates === null) {
             if (tick.candidates.length === 0) return;
@@ -265,17 +271,13 @@ export class TitleDemo<E extends TitleDemoEngine> {
   }
 
   private leave(): void {
-    if (this.state === 'waiting') {
-      this.titleTicks = 0;
-      return;
-    }
+    if (this.state === 'waiting') return;
     this.generation++;
     this.abort?.abort();
     this.abort = null;
     this.engine = null;
     this.nextEngine = null;
     this.nextFailed = false;
-    this.titleTicks = 0;
     this.state = 'waiting';
   }
 

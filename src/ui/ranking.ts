@@ -579,6 +579,12 @@ export interface RankingUI {
    */
   getDemoCandidateIds(): readonly string[];
   /**
+   * Whether loadRankInThreshold()'s page-load GET /api/ranking has come back,
+   * successful or not: from then on getDemoCandidateIds() is final. False
+   * while it is in flight, and on a page that never asks.
+   */
+  areDemoCandidatesSettled(): boolean;
+  /**
    * True while the ranking offer for the just-finished run must keep the
    * keyboard and the field from starting the next run: while asking
    * /api/ranking whether it can be posted, and while the submission panel
@@ -1295,12 +1301,15 @@ export function initRankingUI(options: RankingUIOptions): RankingUI {
   // The Title demo's candidates, from the page-load GET /api/ranking (see
   // getDemoCandidateIds()). Only the ids are kept, never names or ranks.
   let demoCandidateIds: readonly string[] = [];
+  // The page-load request has come back (see areDemoCandidatesSettled()).
+  let demoCandidatesSettled = false;
 
   function loadRankInThreshold(): void {
     void fetchVerifiedEntries().then((entries) => {
       if (entries !== null && Array.isArray(entries)) {
         demoCandidateIds = demoCandidateIdsFrom(entries, TITLE_DEMO_MAX_CANDIDATES);
       }
+      demoCandidatesSettled = true;
     });
   }
 
@@ -1676,6 +1685,7 @@ export function initRankingUI(options: RankingUIOptions): RankingUI {
     loadRankInThreshold,
     getRankInThreshold: () => rankInThreshold.get(),
     getDemoCandidateIds: () => demoCandidateIds,
+    areDemoCandidatesSettled: () => demoCandidatesSettled,
     isSubmissionBlockingRetry,
     isSubmissionCheckPending,
     isSubmissionOfferWaiting: () => deferredOffer.isWaiting(),
