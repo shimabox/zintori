@@ -20,6 +20,7 @@ import {
   GRID_WIDTH,
   INITIAL_LIVES,
   RULESET_VERSION,
+  TITLE_DEMO_LABEL_OPACITY,
 } from '../../src/config';
 import { demoReplayPayload } from './demoReplay';
 import { ALL_HINTS, probe, type OpenPage, type PageSetup, type Probe, type RankingEntry, type Viewport } from './page';
@@ -119,6 +120,19 @@ async function expectState(page: Page, check: (p: Probe) => boolean, what: strin
   return p;
 }
 
+/**
+ * The DEMO tag as a Title screen picture means it: up at its full opacity
+ * over the demo board, and gone where the demo does not play (the board
+ * offers it nothing, or every candidate failed). The tag shows from the
+ * Title screen's first frame while the demo may still come, then fades out
+ * once it will not, so a picture of the still Title board waits for that.
+ */
+async function expectTitleDemoTag(page: Page): Promise<void> {
+  const p = await probe(page);
+  if (p.demoShown) expect(p.demoLabelShown && p.demoLabelOpacity === TITLE_DEMO_LABEL_OPACITY, 'the DEMO tag up over the demo board', p);
+  else expect(!p.demoLabelShown, 'no DEMO tag on the still Title board', p);
+}
+
 /** The run still on, no life lost: nothing went wrong while the picture was waited for. */
 const playingWithLives =
   (lives: number) =>
@@ -145,6 +159,7 @@ async function openHowToPlay(page: Page): Promise<void> {
   await page.locator('#how-to-play-button').click();
   await wait(page, 500);
   expect(await page.evaluate<boolean>(PANEL_SHOWN), 'the HOW TO PLAY panel open');
+  await expectTitleDemoTag(page);
 }
 
 // ---- Waiting on the mocked API, the clock stopped --------------------------
@@ -183,7 +198,6 @@ async function runTo(page: Page, at: number, what: string): Promise<void> {
 // Wisp's bolt and its tip) are then the same every run.
 const TITLE_DEMO_ANSWER_AT_MS = 1_772;
 const TITLE_DEMO_SHOT_AT_MS = 5_778;
-
 /**
  * The Title demo up and playing (setup.holdReplays): the board's answer and
  * the replay's wait with the clock stopped, the replay's at a fixed time; the
@@ -202,6 +216,7 @@ async function titleDemo(page: Page, opened: OpenPage): Promise<void> {
   await stepTimers(page, `window.__game__.getTitleDemo().state === 'playing'`, 'the demo is built');
   await runTo(page, TITLE_DEMO_SHOT_AT_MS, 'the picture');
   await expectState(page, (p) => p.status === 'title' && p.demoState === 'playing' && p.demoShown && p.demoFade === 0, 'the Title demo playing, faded in');
+  await expectTitleDemoTag(page);
 }
 
 /** RANKING opened on the Title screen and its rows drawn. */
@@ -346,12 +361,16 @@ export const SHOTS: Shot[] = [
   },
   {
     // The list over the still Title board: no replay is answered (the rows
-    // still offer REPLAY), so the Title demo, which would ask for one at
-    // once, stays off.
+    // still offer REPLAY), so the Title demo, which asks for one on the first
+    // frame, turns off before the next, and the DEMO tag it showed while
+    // trying has faded out before the picture.
     name: 'ranking-list',
     server: 'preview',
-    setup: () => base(README, { ranking: SHORT_BOARD }),
-    prepare: openRanking,
+    setup: () => base(README, { ranking: SHORT_BOARD, settledAfterFirstFrame: `window.__game__.getTitleDemo().state === 'off'` }),
+    prepare: async (page, opened) => {
+      await openRanking(page, opened);
+      await expectTitleDemoTag(page);
+    },
   },
   {
     name: 'ranking-replay',
@@ -360,7 +379,8 @@ export const SHOTS: Shot[] = [
     prepare: async (page, opened) => {
       await openRanking(page, opened);
       // The Title demo's request is never answered (no demo behind the
-      // list); the REPLAY pressed next is.
+      // list; its DEMO tag, up while it waits, goes with the Title screen
+      // once the replay opens); the REPLAY pressed next is.
       await waitRequested(opened, 1);
       opened.releaseReplays('drop');
       const asked = opened.answered.replay;
@@ -382,6 +402,7 @@ export const SHOTS: Shot[] = [
       expect(reached, 'the replay reaches STAGE 1 CLEAR! within 120s');
       await wait(page, 300);
       expect(await page.evaluate<boolean>(cleared), 'STAGE 1 CLEAR! still shown');
+      await expectState(page, (p) => !p.demoShown && !p.demoLabelShown, 'no demo and no DEMO tag over the ranking replay');
     },
   },
   {
@@ -434,6 +455,7 @@ export const SHOTS: Shot[] = [
       await openDebugPanel(page);
       await page.evaluate(`(() => { const panel = document.getElementById('debug-panel'); const section = document.getElementById('debug-sound-section'); panel.scrollTop = section.offsetTop - 8; return true; })()`);
       await wait(page, 100);
+      await expectTitleDemoTag(page);
     },
   },
 
@@ -445,6 +467,7 @@ export const SHOTS: Shot[] = [
     prepare: async (page) => {
       await wait(page, 1_000);
       await expectState(page, (p) => p.status === 'title', 'the Title screen');
+      await expectTitleDemoTag(page);
     },
   },
   {
@@ -461,6 +484,7 @@ export const SHOTS: Shot[] = [
       expect(label === 'MODE: EASY', `the MODE button on EASY: ${label}`);
       const hud = await hudText(page);
       expect(hud.includes('EASY') && hud.includes('◆◆◆◆◆'), `the EASY HUD: ${hud}`);
+      await expectTitleDemoTag(page);
     },
   },
   {

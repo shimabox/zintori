@@ -6,6 +6,7 @@
 //
 // The code run inside the page is passed as strings: this project's script
 // type check has no DOM types, and the strings keep it that way.
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, BrowserContext, Page, Route } from '@playwright/test';
 
 export const CLOCK_START = new Date('2026-11-01T03:00:00Z');
@@ -56,6 +57,12 @@ export interface PageSetup {
    * whether) the demo gets it decides that itself.
    */
   holdReplays?: boolean;
+  /**
+   * A page expression that must hold right after the first frame, before the
+   * clock moves on: what the page finishes then without game time (mocked
+   * answers arriving) is let finish first.
+   */
+  settledAfterFirstFrame?: string;
   rulesetVersion: number;
   /** The page's address under the server, e.g. '?debug'. */
   query?: string;
@@ -141,6 +148,41 @@ async function alignFirstFrame(page: Page): Promise<void> {
   if (process.argv.includes('--log')) console.log(`  loaded at performance.now() = ${before}`);
 }
 
+/**
+ * Before any frame, the clock stopped: the page-load GET /api/ranking (every
+ * page here asks it) answered, and the demo's candidates read from it
+ * (RankingUI.areDemoCandidatesSettled(), through the hook). The Title
+ * screen's first frame then already knows whether the board offers the demo
+ * anything: with no candidate (the board fails, or none has a replay) the
+ * DEMO tag never shows.
+ */
+async function boardAnswered(page: Page, answered: { ranking: number }): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (answered.ranking < 1) {
+    if (Date.now() > deadline) throw new Error('the page-load ranking request was not answered');
+    await sleep(20);
+  }
+  // The answer's body is read and parsed in later tasks of the page.
+  await settledNow(page, 'window.__game__.getTitleDemo().candidatesSettled', 'the page-load ranking answer was not read');
+}
+
+/** Lets the page run the tasks already queued (no timer fires: the clock is stopped). */
+async function flushPageTasks(page: Page): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate('new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => resolve(true); c.port2.postMessage(0); })');
+    await sleep(20);
+  }
+}
+
+/** Waits, the clock stopped, until `expression` holds on the page. */
+async function settledNow(page: Page, expression: string, what = 'not settled after the first frame'): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (!(await page.evaluate<boolean>(`Boolean(${expression})`))) {
+    if (Date.now() > deadline) throw new Error(`${what}: ${expression}`);
+    await flushPageTasks(page);
+  }
+}
+
 /** A new context and page on `base`, the clock paused before the page loads and the first frames drawn. */
 export async function openPage(browser: Browser, base: string, setup: PageSetup): Promise<OpenPage> {
   const context = await browser.newContext({
@@ -203,7 +245,9 @@ export async function openPage(browser: Browser, base: string, setup: PageSetup)
   await page.goto(base + (setup.query ?? ''));
   // The effects' face (src/render/fxFonts.ts) before anything is drawn with it.
   await page.evaluate(`Promise.all([document.fonts.load('900 16px "Orbitron"'), document.fonts.load('700 16px "Orbitron"')]).then(() => document.fonts.ready).then(() => true)`);
+  await boardAnswered(page, answered);
   await alignFirstFrame(page);
+  if (setup.settledAfterFirstFrame !== undefined) await settledNow(page, setup.settledAfterFirstFrame);
   await page.clock.runFor(100);
   return { context, page, offsite, answered, requested, releaseReplays };
 }
@@ -237,6 +281,11 @@ export interface Probe {
   demoTicks: number | null;
   /** The opacity the frame before the demo board was laid over it at on the last frame (0 once it has faded in). */
   demoFade: number;
+  /** The DEMO tag as the last frame drew it: shown or not, and its opacity (0 while hidden). */
+  demoLabelShown: boolean;
+  demoLabelOpacity: number;
+  /** The page-load ranking request has answered (or failed) and the demo's candidates are known. */
+  demoCandidatesSettled: boolean;
   ticks: number;
   /** Ticks played on the stage the run is on. */
   stageTicks: number;
@@ -275,6 +324,9 @@ const PROBE = `(() => {
     demoShown: demo.shown,
     demoTicks: demo.ticks,
     demoFade: demo.fade,
+    demoLabelShown: demo.labelShown,
+    demoLabelOpacity: demo.labelOpacity,
+    demoCandidatesSettled: demo.candidatesSettled,
     ticks: s.getTotalTicks(),
     stageTicks: s.getStageTicks(),
     remaining: s.getRemainingTicks(),

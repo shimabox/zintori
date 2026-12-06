@@ -671,8 +671,10 @@ test('the row shows on the live Title screen, under the demo too, and nowhere el
   await mockBoardWithReplay(page, new Promise<void>((resolve) => (release = resolve)));
   await open(page);
   const row = page.locator('#title-menu');
+  // The still board: no demo board yet, the DEMO tag already up over it.
   expect(await g(page, (h) => h.getTitleDemo().shown)).toBe(false);
-  await expect(page.locator('#title-demo-label')).toBeHidden();
+  expect(await g(page, (h) => h.getTitleDemo().fade)).toBe(0);
+  await expect(page.locator('#title-demo-label')).toBeVisible();
   await expect(row).toBeVisible();
   release();
   await untilDemoShown(page);
