@@ -1,8 +1,9 @@
-// Every screenshot in docs/images/ that the script takes: its name, the
-// screen it is taken on (size, language, touch), the saved state and the
-// made-up ranking it starts from, how the screen is brought to the picture,
-// and the part of the page kept. To add or fix a picture, add or fix its
-// entry here and run `npm run docs:shots -- <name>`.
+// Every picture the script takes — the screenshots in docs/images/ and the
+// shared link's card, public/og-image.png: its name, where it is written,
+// the screen it is taken on (size, device scale, language, touch), the saved
+// state and the made-up ranking it starts from, how the screen is brought to
+// the picture, and the part of the page kept. To add or fix a picture, add
+// or fix its entry here and run `npm run docs:shots -- <name>`.
 //
 // The runs are ordinary runs — keys on the faked clock, the seed fixed —
 // so the HUD's goal, the high score and the ranking offer read as they

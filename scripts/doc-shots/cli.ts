@@ -1,5 +1,6 @@
-// Takes the screenshots in docs/images/ (`npm run docs:shots`): all of them,
-// or only the ones named on the command line
+// Takes the screenshots in docs/images/ and the shared link's card,
+// public/og-image.png (`npm run docs:shots`): all of them, or only the ones
+// named on the command line
 // (`npm run docs:shots -- hud wisp`; add `--log` to print the game state). Builds the game, serves it locally,
 // drives each screen on a faked clock with made-up ranking data and writes
 // the PNGs over the old ones. See SHOTS in ./shots.ts for each picture.
