@@ -697,16 +697,16 @@ const replayStageClearHold = new ReplayStageClearHold(REPLAY_STAGE_CLEAR_HOLD_TI
 // The demo board fades in (src/titleDemoFade.ts): on the first frame that
 // shows it after one that did not, the canvas — still holding that frame —
 // is copied, and for TITLE_DEMO_FADE_IN_TICKS ticks the copy is laid over the
-// demo board at a falling opacity while the DEMO tag's rises; the demo plays
-// on under it from its first tick. A frame without the demo board (a run
-// starts, a ranking replay opens) drops the fade at once, with nothing of it
-// left on the canvas. Moving on to the next playback does not fade: the
-// demo board stays on screen through it.
+// demo board at a falling opacity; the demo plays on under it from its first
+// tick, and the DEMO tag shows at TITLE_DEMO_LABEL_OPACITY from that first
+// frame, not faded. A frame without the demo board (a run starts, a ranking
+// replay opens) drops the fade at once, with nothing of it left on the
+// canvas. Moving on to the next playback does not fade: the demo board stays
+// on screen through it.
 let titleDemo: TitleDemo<ReplayEngine>;
 let titleDemoLabel: HTMLDivElement;
 let titleDemoWasShown = false;
 let titleDemoLabelShown = false;
-let titleDemoLabelOpacity = TITLE_DEMO_LABEL_OPACITY;
 const titleDemoFade = new TitleDemoFadeIn(TITLE_DEMO_FADE_IN_TICKS);
 const titleDemoFadeFrom = new CanvasSnapshot(() => document.createElement('canvas'));
 // The opacity the frame before the demo board was laid over it at on the last frame drawn (0 for none).
@@ -2367,10 +2367,9 @@ function syncHudDifficulty(): void {
 
 // The demo board's fade-in on the frame just drawn (see `titleDemo`): the
 // frame before it laid over the board, pixel for pixel, at the fade's
-// opacity, and the DEMO tag at the opacity it has risen to. A fade whose copy
-// no longer fits the canvas (its pixel size changed) is dropped; once the
-// fade is over or dropped the copy is let go.
-function drawTitleDemoFade(demoShown: boolean): void {
+// opacity. A fade whose copy no longer fits the canvas (its pixel size
+// changed) is dropped; once the fade is over or dropped the copy is let go.
+function drawTitleDemoFade(): void {
   const ctx = boardCtx;
   let alpha = titleDemoFade.alpha();
   if (alpha > 0 && (!ctx || !titleDemoFadeFrom.fits(canvas))) {
@@ -2380,12 +2379,6 @@ function drawTitleDemoFade(demoShown: boolean): void {
   if (ctx && alpha > 0) titleDemoFadeFrom.drawOver(ctx, alpha);
   else titleDemoFadeFrom.clear();
   lastTitleDemoFadeAlpha = alpha;
-  // Written every frame the tag shows, from the ticks (not a CSS transition).
-  const labelOpacity = demoShown ? TITLE_DEMO_LABEL_OPACITY * (1 - alpha) : TITLE_DEMO_LABEL_OPACITY;
-  if (labelOpacity !== titleDemoLabelOpacity) {
-    titleDemoLabelOpacity = labelOpacity;
-    titleDemoLabel.style.opacity = String(labelOpacity);
-  }
 }
 
 // Render the current game state, including the HUD and any Title/StageClear/GameOver screen.
@@ -2458,7 +2451,7 @@ function renderFrame(): void {
     markerVisible,
     renderedFxFrame(fxFrame, demoEngine !== null)
   );
-  drawTitleDemoFade(demoEngine !== null);
+  drawTitleDemoFade();
   // The travelling multiplier crosses the field outside #canvas-wrap, so the
   // pause screen does not cover it: it is not drawn while paused.
   renderMultiplierFx(paused && fxFrame ? { ...fxFrame, multiplierFly: null } : fxFrame);

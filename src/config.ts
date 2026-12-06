@@ -965,10 +965,10 @@ export const TITLE_DEMO_END_HOLD_TICKS = 120;
 export const TITLE_DEMO_DIM_ALPHA = 0.55;
 // The demo board fades in over this many ticks (0.4 s) when it takes over
 // from a frame without it: the frame before it is laid over the demo board,
-// its opacity falling from 1 to 0, while the DEMO tag's opacity rises from 0
-// to TITLE_DEMO_LABEL_OPACITY. The demo itself plays on from its first tick
-// throughout. Moving on to its next playback (after the end hold) does not
-// fade.
+// its opacity falling from 1 to 0. The DEMO tag does not fade: it shows at
+// TITLE_DEMO_LABEL_OPACITY from the first frame. The demo itself plays on from
+// its first tick throughout. Moving on to its next playback (after the end
+// hold) does not fade.
 export const TITLE_DEMO_FADE_IN_TICKS = 24;
 // The DEMO tag in the field's bottom-left corner: its text size (CSS px), the
 // smaller size on a field shown less than TITLE_DEMO_LABEL_COMPACT_BELOW_PX
@@ -983,7 +983,7 @@ export const TITLE_DEMO_LABEL_FONT_COMPACT_PX = 10;
 export const TITLE_DEMO_LABEL_INSET_PX = 8;
 export const TITLE_DEMO_LABEL_INSET_COMPACT_PX = 4;
 export const TITLE_DEMO_LABEL_BOTTOM_COMPACT_PX = 0;
-// The DEMO tag's opacity once the demo board has faded in.
+// The DEMO tag's opacity whenever it shows, the demo board's fade-in included.
 export const TITLE_DEMO_LABEL_OPACITY = 0.7;
 // After HOW TO PLAY closes, confirms (keys, a tap on the field, the touch
 // buttons) are dropped for this many ticks, so the key that closed it does

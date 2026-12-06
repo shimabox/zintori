@@ -303,7 +303,7 @@ async function waitForDemo(page: Page, maxMs = 6000): Promise<void> {
   await page.clock.runFor(FRAME_MS * 2);
 }
 
-/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished picture or the DEMO tag's opacity. */
+/** Runs the clock until the demo board has faded in (the hook's fade back to 0), for checks that read the finished picture. */
 async function untilFadedIn(page: Page): Promise<void> {
   await advanceUntil(page, async () => {
     const d = await demo(page);
@@ -318,23 +318,33 @@ const labelOpacity = (page: Page) => page.locator('#title-demo-label').evaluate(
  * From a frame without the demo board, runs the clock 1ms at a time (so no
  * step draws two frames) to the first frame that draws it — the hook's veil,
  * the last frame drawn's, above 0 — and returns the hook's state and the DEMO
- * tag's opacity on that very frame. It waits on the veil, not the fade, so a
- * fade that starts a frame late is seen as one.
+ * tag's opacity and display on that very frame. It waits on the veil, not the
+ * fade, so a fade that starts a frame late is seen as one.
  */
-async function firstDemoFrame(page: Page, maxMs = 6000): Promise<{ state: DemoProbe; tag: number }> {
+async function firstDemoFrame(page: Page, maxMs = 6000): Promise<FirstDemoFrame> {
   expect((await demo(page)).veil, 'the last frame drawn has no demo board').toBe(0);
   await advanceUntil(page, async () => (await demo(page)).veil > 0, maxMs, 1);
-  return { state: await demo(page), tag: await labelOpacity(page) };
+  const state = await demo(page);
+  const tag = await page.locator('#title-demo-label').evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { opacity: Number(style.opacity), display: style.display };
+  });
+  return { state, tag };
 }
 
-/** On the first frame that draws the demo board: the frame before it laid over it nearly opaque, the DEMO tag nearly clear. */
-function expectFadeStarting(first: { state: DemoProbe; tag: number }): void {
+interface FirstDemoFrame {
+  state: DemoProbe;
+  tag: { opacity: number; display: string };
+}
+
+/** On the first frame that draws the demo board: the frame before it laid over it nearly opaque, the DEMO tag already shown at its opacity. */
+function expectFadeStarting(first: FirstDemoFrame): void {
   expect(first.state.shown).toBe(true);
   expect(first.state.veil).toBeCloseTo(0.55, 5);
   expect(first.state.fade).toBeGreaterThan(0.9);
   expect(first.state.fade).toBeLessThanOrEqual(1);
-  expect(first.tag).toBeLessThan(TITLE_DEMO_LABEL_OPACITY);
-  expect(first.tag).toBeCloseTo(TITLE_DEMO_LABEL_OPACITY * (1 - first.state.fade), 5);
+  expect(first.tag.display).not.toBe('none');
+  expect(first.tag.opacity).toBe(TITLE_DEMO_LABEL_OPACITY);
 }
 
 /**
@@ -562,7 +572,7 @@ test.describe('title demo', () => {
     release();
 
     // The first frame that draws the demo board: the still board over it,
-    // nearly opaque; the tag nearly clear.
+    // nearly opaque; the tag already at its opacity.
     const firstFrame = await firstDemoFrame(page);
     expectFadeStarting(firstFrame);
     const first = firstFrame.state;
@@ -579,13 +589,13 @@ test.describe('title demo', () => {
     expect(mid.fade).toBeLessThan(0.8);
     const k = mid.ticks! - first.ticks!;
     expect(mid.fade).toBeCloseTo(first.fade - k / TITLE_DEMO_FADE_IN_TICKS, 5);
-    expect(await labelOpacity(page)).toBeCloseTo(TITLE_DEMO_LABEL_OPACITY * (1 - mid.fade), 5);
+    expect(await labelOpacity(page)).toBe(TITLE_DEMO_LABEL_OPACITY);
     const midDraws = await takeFadeDraws(page);
     expect(midDraws.length).toBeGreaterThan(0);
     expect(midDraws[midDraws.length - 1]).toBeCloseTo(mid.fade, 5);
     const between = await topBorderGreens(page);
 
-    // A little past 0.4s: faded in, the tag at its full opacity.
+    // A little past 0.4s: faded in, the tag at the same opacity.
     await page.clock.runFor(TITLE_DEMO_FADE_IN_TICKS * FRAME_MS);
     const end = await demo(page);
     expect(end.shown).toBe(true);
