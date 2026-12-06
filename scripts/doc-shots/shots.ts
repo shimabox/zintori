@@ -335,6 +335,22 @@ async function clearStage1(page: Page): Promise<Probe> {
   return p;
 }
 
+/**
+ * A run in full swing: the left claimed by a fast line, the right by a slow
+ * one, and, once an Ember pair is out, a line half drawn.
+ */
+async function midRun(page: Page): Promise<void> {
+  await startRun(page);
+  await firstClaim(page);
+  await slowClaim(page);
+  await walkToX(page, 100);
+  await waitFor(page, (p) => p.embers.length > 0, 40_000, 'an Ember pair');
+  await wait(page, 600);
+  await drawTo(page, 'down', 55, 'Space');
+  const p = await drawTo(page, 'left', 75, 'Space');
+  expect(p.drawing && p.lives === 3 && p.embers.length > 0, 'a line half drawn, an Ember pair out', p);
+}
+
 // ---- The table ---------------------------------------------------------------
 
 export const SHOTS: Shot[] = [
@@ -349,17 +365,7 @@ export const SHOTS: Shot[] = [
     name: 'readme-playing',
     server: 'preview',
     setup: () => base(README),
-    prepare: async (page) => {
-      await startRun(page);
-      await firstClaim(page);
-      await slowClaim(page);
-      await walkToX(page, 100);
-      await waitFor(page, (p) => p.embers.length > 0, 40_000, 'an Ember pair');
-      await wait(page, 600);
-      await drawTo(page, 'down', 55, 'Space');
-      const p = await drawTo(page, 'left', 75, 'Space');
-      expect(p.drawing && p.lives === 3 && p.embers.length > 0, 'a line half drawn, an Ember pair out', p);
-    },
+    prepare: midRun,
   },
   {
     // The list over the still Title board: no replay is answered (the rows
