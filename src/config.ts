@@ -447,7 +447,7 @@ export const HUD_WORST_CASE_STATS_TEXT =
   'STAGE 999  SCORE 999999  TO BEST 999999  TIME 3:00.0  10%/90% 80% LEFT  ◆◆◇  x9';
 
 // #hud-row's internal flex `gap` (main.ts's getHudRowElement()), between
-// #hud / the credit link / the mute button. Kept as a constant — like
+// #hud and the mute button. Kept as a constant — like
 // HUD_GAP_PX above — so main.ts's single-line-fit prediction
 // (measureNonHudRowWidth()) stays in sync with the actual CSS value instead
 // of re-deriving it via a live layout measurement that would require the

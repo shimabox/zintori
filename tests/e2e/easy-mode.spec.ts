@@ -543,7 +543,7 @@ const LAYOUTS = [
   { name: '667x375 touch', viewport: { width: 667, height: 375 }, hasTouch: true, below: true },
 ];
 
-const TITLE_BOXES = ['#difficulty-button', '#how-to-play-button', '#ranking-button', '#title-demo-label', '#screen', '#game-canvas', '#game-root', '#hud', '#mute-button', '#credit-link'];
+const TITLE_BOXES = ['#difficulty-button', '#how-to-play-button', '#ranking-button', '#title-demo-label', '#screen', '#game-canvas', '#game-root', '#hud', '#mute-button'];
 
 /** Every shown touch control's box. */
 async function touchControlBoxes(page: Page): Promise<Box[]> {
@@ -592,7 +592,7 @@ for (const layout of LAYOUTS) {
       expect(t, label).not.toBeNull();
       expect(inside(t, viewport), label).toBe(true);
       expect(inside(t, b['#game-root']!), label).toBe(true);
-      for (const other of ['#how-to-play-button', '#ranking-button', '#title-demo-label', '#screen', '#hud', '#mute-button', '#credit-link']) {
+      for (const other of ['#how-to-play-button', '#ranking-button', '#title-demo-label', '#screen', '#hud', '#mute-button']) {
         expect(b[other], `${label} ${other}`).not.toBeNull();
         expect(overlaps(t, b[other]!), `${label}: the toggle and ${other}`).toBe(false);
       }
@@ -611,13 +611,12 @@ for (const layout of LAYOUTS) {
       // Pressed where it shows.
       const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, { x: t.left + t.width / 2, y: t.top + t.height / 2 });
       expect(hit, label).toBe('difficulty-button');
-      // The HUD: whole, on screen, clear of the SOUND button and the credit.
+      // The HUD: whole, on screen, clear of the SOUND button.
       const hud = await hudState(page);
       expect(hud.clipped, label).toBe(false);
       for (const line of await hudLineBoxes(page)) {
         expect(inside(line, viewport), label).toBe(true);
         expect(overlaps(line, b['#mute-button']!), `${label}: a HUD line and SOUND`).toBe(false);
-        expect(overlaps(line, b['#credit-link']!), `${label}: a HUD line and the credit`).toBe(false);
       }
       return { boxes: b, hud };
     };
@@ -667,10 +666,12 @@ test.describe('a field held to its size by a short window', () => {
   });
 });
 
-test.describe('the HUD at the one-line / three-line border (880x700)', () => {
-  test.use({ viewport: { width: 880, height: 700 } });
+// At 700 tall, NORMAL's HUD fits on one line from 792 wide, and EASY's wider
+// one only from 850-860 wide: 825 is between the two.
+test.describe('the HUD at the one-line / three-line border (825x700)', () => {
+  test.use({ viewport: { width: 825, height: 700 } });
 
-  test('EASY never cuts the HUD short, and NORMAL again gives the line count back', async ({ page }) => {
+  test('EASY takes three lines without cutting the HUD short, and NORMAL again gives the one line back', async ({ page }) => {
     await open(page);
     const before = await hudState(page);
     expect(before.lines).toBe(1);
@@ -678,16 +679,17 @@ test.describe('the HUD at the one-line / three-line border (880x700)', () => {
     await toggle(page).click();
     await page.clock.runFor(100);
     const easy = await hudState(page);
+    expect(easy.lines).toBe(3);
     expect(easy.clipped).toBe(false);
     expect(easy.text.join(' ')).toContain('EASY  ');
     expect(easy.lives).toBe('◆◆◆◆◆');
     for (const line of await hudLineBoxes(page)) {
-      expect(inside(line, { left: 0, top: 0, right: 880, bottom: 700, width: 0, height: 0 })).toBe(true);
+      expect(inside(line, { left: 0, top: 0, right: 825, bottom: 700, width: 0, height: 0 })).toBe(true);
     }
     await toggle(page).click();
     await page.clock.runFor(100);
     const back = await hudState(page);
-    expect(back.lines).toBe(before.lines);
+    expect(back.lines).toBe(1);
     expect(back.clipped).toBe(false);
     expect(back.text).toEqual(before.text);
   });

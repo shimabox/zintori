@@ -215,13 +215,12 @@ async function expectQuietLook(page: Page, label: string, fontPx?: number): Prom
   }
 }
 
-/** Clear of the DEMO tag, the HUD, SOUND, the credit and every touch control (seen boxes). */
+/** Clear of the DEMO tag, the HUD, SOUND and every touch control (seen boxes). */
 function expectClearOfTheRest(l: TitleLayout, label: string): void {
   const others: [string, Box | null][] = [
     ['the DEMO tag', l.demo],
     ['the HUD', l.hud],
     ['SOUND', l.mute],
-    ['the credit', l.credit],
   ];
   for (const [name, other] of others) {
     expect(other, `${label}: ${name} shown`).not.toBeNull();

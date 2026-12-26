@@ -26,9 +26,8 @@ interface Layout {
   /** Whether the HUD is on one line. */
   singleLine: boolean;
   field: { width: number; height: number };
-  /** The HUD row's other items, whose widths the one-line choice subtracts. */
+  /** The HUD row's other item, whose width the one-line choice subtracts. */
   muteWidth: number;
-  creditWidth: number;
   /** The `lang` each one-line HUD probe was measured under on this page. */
   probeLangs: string[];
 }
@@ -74,7 +73,6 @@ async function layoutAt(
         singleLine: document.getElementById('hud-line2')!.style.display === 'none',
         field: { width: field.width, height: field.height },
         muteWidth: document.getElementById('mute-button')!.getBoundingClientRect().width,
-        creditWidth: document.getElementById('credit-link')!.getBoundingClientRect().width,
         probeLangs: [...(window as unknown as { __probeLangs__: string[] }).__probeLangs__],
       };
     });
@@ -84,12 +82,13 @@ async function layoutAt(
 }
 
 // `singleLine` is the English page's own choice, checked so the cases keep
-// straddling the point where the one-line HUD stops fitting.
+// straddling the point where the one-line HUD stops fitting: measured at a
+// width of 792 (800 tall) and a height of 628 (1100 wide), 5px from each case.
 const CASES = [
-  { name: '850x800 (just too narrow for one line)', viewport: { width: 850, height: 800 }, hasTouch: false, singleLine: false },
-  { name: '860x800 (just wide enough for one line)', viewport: { width: 860, height: 800 }, hasTouch: false, singleLine: true },
-  { name: '1100x670 (just too short for one line)', viewport: { width: 1100, height: 670 }, hasTouch: false, singleLine: false },
-  { name: '1100x680 (just tall enough for one line)', viewport: { width: 1100, height: 680 }, hasTouch: false, singleLine: true },
+  { name: '787x800 (just too narrow for one line)', viewport: { width: 787, height: 800 }, hasTouch: false, singleLine: false },
+  { name: '797x800 (just wide enough for one line)', viewport: { width: 797, height: 800 }, hasTouch: false, singleLine: true },
+  { name: '1100x623 (just too short for one line)', viewport: { width: 1100, height: 623 }, hasTouch: false, singleLine: false },
+  { name: '1100x633 (just tall enough for one line)', viewport: { width: 1100, height: 633 }, hasTouch: false, singleLine: true },
   { name: '1280x800', viewport: { width: 1280, height: 800 }, hasTouch: false, singleLine: true },
   { name: '390x844 touch', viewport: { width: 390, height: 844 }, hasTouch: true, singleLine: false },
   { name: '844x390 touch', viewport: { width: 844, height: 390 }, hasTouch: true, singleLine: false },
@@ -104,7 +103,6 @@ for (const c of CASES) {
     expect(ja.singleLine).toBe(en.singleLine);
     expect(ja.field).toEqual(en.field);
     expect(ja.muteWidth).toBe(en.muteWidth);
-    expect(ja.creditWidth).toBe(en.creditWidth);
 
     // Every probe on the Japanese page was measured in English.
     expect(ja.probeLangs.length).toBeGreaterThan(0);

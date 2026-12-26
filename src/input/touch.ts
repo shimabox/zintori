@@ -11,7 +11,7 @@
 // placed at opposite ends of a flex row in bottom mode and in the body
 // grid's left/right columns in side mode. Both layouts leave the field clear
 // between the groups, avoiding the mis-taps caused by placing them together
-// near the center; side mode fixes the credit and MUTE extras in the viewport's
+// near the center; side mode fixes the MUTE button in the viewport's
 // top-right corner. Within the action cluster, FAST/SLOW are placed on the
 // diagonal (FAST upper-right, SLOW lower-left) like a Game Boy's A/B, via
 // absolute positioning inside a small relative box — see buildActionCluster.
@@ -383,7 +383,7 @@ export class TouchControls {
 
   // The PAUSE button, in #touch-actions-extra: index.html places it below
   // FAST / SLOW in bottom mode, out of the flow so the controls do not move,
-  // and next to the credit and MUTE in side mode. It sends no key, so a press
+  // and next to MUTE in side mode. It sends no key, so a press
   // is never a confirm, a move or a draw, and it keeps no focus.
   private buildPauseButton(onPause: () => void): HTMLButtonElement {
     const button = document.createElement('button');

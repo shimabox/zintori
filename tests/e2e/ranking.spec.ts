@@ -468,8 +468,8 @@ test.describe('ranking browsing is a Title-screen-only affordance', () => {
     await page.goto(APP_URL);
 
     const rankingButton = page.locator('#ranking-button');
-    // The credit, SOUND, then the Title menu left to right: HOW TO PLAY, RANKING.
-    for (let i = 0; i < 4; i++) {
+    // SOUND, then the Title menu left to right: HOW TO PLAY, RANKING.
+    for (let i = 0; i < 3; i++) {
       await page.keyboard.press('Tab');
       await expect.poll(() => page.evaluate(() => window.__game__?.session.getStatus())).toBe('title');
     }
@@ -486,7 +486,6 @@ test.describe('ranking browsing is a Title-screen-only affordance', () => {
 
     const muteButton = page.locator('#mute-button');
     await expect(muteButton).toHaveText('SOUND: ON');
-    await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(muteButton).toBeFocused();
 
