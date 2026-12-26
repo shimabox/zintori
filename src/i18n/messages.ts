@@ -46,6 +46,8 @@ export const messages = {
   // so English on both pages.
   'difficulty.toggleNormal': same('MODE: NORMAL'),
   'difficulty.toggleEasy': same('MODE: EASY'),
+  // The portal build's button to the main site: English on both pages.
+  'portal.homeLink': same('ONLINE RANKING'),
 
   // --- Pause -----------------------------------------------------------------
   'pause.title': same('PAUSED'),

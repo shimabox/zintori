@@ -37,7 +37,8 @@ import { StageResultTally, StageResultCounter, stageResultScreen } from './stage
 import { initGameOverModal, GameOverModal } from './ui/gameOverModal';
 import { base64ToBytes, initRankingUI, isReplayPayloadPlayable, RankingUI } from './ui/ranking';
 import { initOfflineRankingUI } from './ui/rankingOffline';
-import { PORTAL_BUILD } from './portalBuild';
+import { PORTAL_BUILD, PORTAL_HOME_LINK } from './portalBuild';
+import { PortalHomeLink } from './ui/portalHomeLink';
 import { TitleDemo, type TitleDemoTick } from './titleDemo';
 import { TitleDemoFadeIn } from './titleDemoFade';
 import { TitleDemoLabelFade, titleDemoLabelTarget, type TitleDemoLabelTarget } from './titleDemoLabel';
@@ -638,6 +639,8 @@ let rankingUI: RankingUI;
 let howToPlay: HowToPlayUI;
 // The Title screen's MODE: NORMAL / EASY toggle (src/ui/difficultyToggle.ts).
 let difficultyToggle: DifficultyToggle;
+// The portal build's button to the main site, in RANKING's place (src/ui/portalHomeLink.ts); null in every other build.
+let portalHomeLink: PortalHomeLink | null = null;
 // The row holding HOW TO PLAY, RANKING and MODE (src/ui/titleMenu.ts).
 let titleMenu: TitleMenu;
 // The `?debug` panel once it has mounted (dev builds only), else null.
@@ -1163,9 +1166,11 @@ function init(): void {
     onToggle: toggleDifficulty,
   });
   difficultyToggle.setDifficulty(session.getNextDifficulty());
+  if (PORTAL_HOME_LINK) portalHomeLink = new PortalHomeLink(titleMenu.getElement());
+  // RANKING, or in the portal build the button to the main site, if any.
+  const rankingButton = PORTAL_BUILD ? portalHomeLink?.getButton() : rankingUI.getTitleButton()!;
   // Left to right, and in this order for Tab.
-  const rankingButtons = PORTAL_BUILD ? [] : [rankingUI.getTitleButton()!];
-  titleMenu.setButtons([howToPlay.getButton(), ...rankingButtons, difficultyToggle.getButton()], () =>
+  titleMenu.setButtons([howToPlay.getButton(), ...(rankingButton ? [rankingButton] : []), difficultyToggle.getButton()], () =>
     difficultyToggle.reserveWidth()
   );
   // The board's entry score for the HUD's goal slot: asked for once now, and
@@ -2519,6 +2524,7 @@ function renderFrame(): void {
   // The Title menu holding the three is shown and placed once the title
   // text has been written below (titleMenu.sync()).
   difficultyToggle.setShown(liveTitle);
+  if (PORTAL_HOME_LINK) portalHomeLink?.setShown(liveTitle);
   // While the sound is off on the live Title screen, the sound toggle glows
   // so it is noticed before a run starts.
   setMuteButtonAttention(liveTitle && sfx.isMuted());
