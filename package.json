@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.functions.json && tsc --noEmit -p tsconfig.scripts.json",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:portal": "playwright test --config playwright.portal.config.ts",
     "pages:dev": "wrangler pages dev dist",
     "ranking:local:show": "wrangler d1 execute zintori-scores --local --command \"SELECT rank_seq, score, stage, name, status, datetime(created_at/1000,'unixepoch') AS created FROM scores ORDER BY score DESC\"",
     "ranking:local:clear-pending": "wrangler d1 execute zintori-scores --local --command \"DELETE FROM scores WHERE status='pending'\"",
