@@ -36,6 +36,9 @@ import { stageClearText } from './stageClearText';
 import { StageResultTally, StageResultCounter, stageResultScreen } from './stageResult';
 import { initGameOverModal, GameOverModal } from './ui/gameOverModal';
 import { base64ToBytes, initRankingUI, isReplayPayloadPlayable, RankingUI } from './ui/ranking';
+import { initOfflineRankingUI } from './ui/rankingOffline';
+import { PORTAL_BUILD, PORTAL_HOME_LINK } from './portalBuild';
+import { PortalHomeLink } from './ui/portalHomeLink';
 import { TitleDemo, type TitleDemoTick } from './titleDemo';
 import { TitleDemoFadeIn } from './titleDemoFade';
 import { TitleDemoLabelFade, titleDemoLabelTarget, type TitleDemoLabelTarget } from './titleDemoLabel';
@@ -636,6 +639,8 @@ let rankingUI: RankingUI;
 let howToPlay: HowToPlayUI;
 // The Title screen's MODE: NORMAL / EASY toggle (src/ui/difficultyToggle.ts).
 let difficultyToggle: DifficultyToggle;
+// The portal build's button to the main site, in RANKING's place (src/ui/portalHomeLink.ts); null in every other build.
+let portalHomeLink: PortalHomeLink | null = null;
 // The row holding HOW TO PLAY, RANKING and MODE (src/ui/titleMenu.ts).
 let titleMenu: TitleMenu;
 // The `?debug` panel once it has mounted (dev builds only), else null.
@@ -1091,7 +1096,8 @@ function init(): void {
     onRetry: () => requestModalAction('retry'),
     onTitle: () => requestModalAction('title'),
   });
-  rankingUI = initRankingUI({
+  // The portal build has no ranking server to ask (src/portalBuild.ts).
+  rankingUI = PORTAL_BUILD ? initOfflineRankingUI() : initRankingUI({
     anchor: canvasWrap,
     getSession: () => session,
     getRunId: () => runTracker.getRunId(),
@@ -1160,8 +1166,11 @@ function init(): void {
     onToggle: toggleDifficulty,
   });
   difficultyToggle.setDifficulty(session.getNextDifficulty());
+  if (PORTAL_HOME_LINK) portalHomeLink = new PortalHomeLink(titleMenu.getElement());
+  // RANKING, or in the portal build the button to the main site, if any.
+  const rankingButton = PORTAL_BUILD ? portalHomeLink?.getButton() : rankingUI.getTitleButton()!;
   // Left to right, and in this order for Tab.
-  titleMenu.setButtons([howToPlay.getButton(), rankingUI.getTitleButton()!, difficultyToggle.getButton()], () =>
+  titleMenu.setButtons([howToPlay.getButton(), ...(rankingButton ? [rankingButton] : []), difficultyToggle.getButton()], () =>
     difficultyToggle.reserveWidth()
   );
   // The board's entry score for the HUD's goal slot: asked for once now, and
@@ -1174,7 +1183,7 @@ function init(): void {
   // screen simply keeps its still board.
   titleDemoLabel = getTitleDemoLabelElement(canvasWrap);
   titleDemo = new TitleDemo<ReplayEngine>({
-    fetchReplay: async (id) => {
+    fetchReplay: PORTAL_BUILD ? async () => null : async (id) => {
       const res = await fetch(`/api/ranking/${encodeURIComponent(id)}/replay`);
       return res.ok ? ((await res.json()) as unknown) : null;
     },
@@ -1342,6 +1351,11 @@ function init(): void {
       fitCanvasToViewport();
     });
   }
+
+  // A portal shows the game in an iframe, which gets no key until it has the
+  // focus: ask for it once, for a frame made by the player's own click. Where
+  // the browser refuses, the first click on the game gives it.
+  if (PORTAL_BUILD) window.focus();
 
   renderFrame();
 }
@@ -2510,6 +2524,7 @@ function renderFrame(): void {
   // The Title menu holding the three is shown and placed once the title
   // text has been written below (titleMenu.sync()).
   difficultyToggle.setShown(liveTitle);
+  if (PORTAL_HOME_LINK) portalHomeLink?.setShown(liveTitle);
   // While the sound is off on the live Title screen, the sound toggle glows
   // so it is noticed before a run starts.
   setMuteButtonAttention(liveTitle && sfx.isMuted());
@@ -2612,8 +2627,9 @@ function renderFrame(): void {
         reason: session.getGameOverReason() ?? undefined,
         highlight: view.highlight,
         bestLine: view.bestLine,
-        // An EASY run is tagged, and not shared, as it is not ranked.
-        share: session.getDifficulty() === 'normal',
+        // An EASY run is tagged, and not shared, as it is not ranked. The
+        // portal build shares none: the share needs the main site's server.
+        share: !PORTAL_BUILD && session.getDifficulty() === 'normal',
         easy: session.getDifficulty() === 'easy',
         easyPrompt: view.prompt,
       });

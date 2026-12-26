@@ -69,7 +69,8 @@ npm run typecheck  # tsc --noEmit
 npm run docs:shots # 文書用スクリーンショット（docs/images/）と共有時の画像（public/og-image.png）の撮り直し
 ```
 
-デバッグパネル、画面写真の撮り直し、ディレクトリ構成は [開発ガイド](docs/development.md) にあります。
+デバッグパネル、画面写真の撮り直し、ディレクトリ構成は [開発ガイド](docs/development.md) にあります。  
+ゲーム投稿サイト向けの ZIP の作り方は [投稿サイト向けビルド](docs/portal-build.md) にあります。
 
 ## ライセンス
 

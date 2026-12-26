@@ -10,6 +10,8 @@ export default [
     ignores: [
       'node_modules/',
       'dist/',
+      'dist-portal/',
+      'release/',
       '.vite/',
       '*.js',
       'eslint.config.js',

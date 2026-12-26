@@ -84,7 +84,8 @@ npm run typecheck  # tsc --noEmit
 npm run docs:shots # retake the documentation screenshots (docs/images/) and the link preview image (public/og-image.png)
 ```
 
-The debug panel, retaking screenshots and the directory layout are covered in the [development guide](docs/development.md) (in Japanese).
+The debug panel, retaking screenshots and the directory layout are covered in the [development guide](docs/development.md) (in Japanese).  
+Packing the game into a ZIP for game portals is covered in [docs/portal-build.md](docs/portal-build.md) (in Japanese).
 
 ## License
 
