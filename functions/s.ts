@@ -18,7 +18,7 @@ function renderHtml(record: ShareRecord, origin: string, id: string): string {
   const shareUrl = `${origin}/s?id=${encodeURIComponent(id)}`;
   const ogImageUrl = `${origin}/og?id=${encodeURIComponent(id)}`;
   const title = `ZINTORI — SCORE ${formatWithCommas(record.score)}`;
-  const description = `STAGE ${record.stage} / HI ${formatWithCommas(record.hi)}`;
+  const description = `STAGE ${record.stage} / HI ${formatWithCommas(record.hi)} — A free territory-claiming arcade game for your browser.`;
 
   // score/stage/hi are guaranteed non-negative integers by share.ts's
   // validateSharePayload before ever reaching KV, so no free-text/HTML
