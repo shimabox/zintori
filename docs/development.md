@@ -39,7 +39,7 @@ npm run docs:shots # 文書用スクリーンショット（docs/images/）と�
 
 `og-image.png` は手で作らず、撮影スクリプトで撮り直します（`npm run docs:shots -- og-image`、[文書用の画面写真の撮り直し](#文書用の画面写真の撮り直し)）。撮り直して絵が変わったら、下の版の印を上げます。
 
-`public/` の `favicon.svg`、`apple-touch-icon.png`、`og-image.png` のどれかを差し替えたら、`index.html` の 3 つの URL に付けている版の印（`?v=091` の数字）を、3 つそろえて上げます。印を上げないと、古い絵を覚えているブラウザや SNS が、タブ、ホーム画面への追加、URL を貼ったときのカードで古い絵を使い続けます。
+`public/` の `favicon.svg`、`apple-touch-icon.png`、`og-image.png` のどれかを差し替えたら、`index.html` の 3 つの URL に付けている版の印（`?v=092` の数字）を、3 つそろえて上げます。印を上げないと、古い絵を覚えているブラウザや SNS が、タブ、ホーム画面への追加、URL を貼ったときのカードで古い絵を使い続けます。
 
 `apple-touch-icon.png` は `favicon.svg` を 180×180 に描き出したものです（`rsvg-convert -w 180 -h 180 public/favicon.svg -o public/apple-touch-icon.png`）。すでにホーム画面に追加されたアイコンは、印を上げても置き換わりません（追加し直すと新しい絵になります）。
 
