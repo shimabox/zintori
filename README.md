@@ -1,5 +1,7 @@
 # ZINTORI（ジントリ）
 
+[English](README.en.md) | 日本語
+
 [![PLAY NOW](https://img.shields.io/badge/%E2%96%B6_PLAY_NOW-zintori.orukubami.sh-blue?style=flat-square)](https://zintori.orukubami.sh/)
 [![X @shimabox](https://img.shields.io/badge/%40shimabox-000000?style=flat-square&logo=x&logoColor=white)](https://x.com/shimabox)
 
