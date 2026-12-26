@@ -1,21 +1,33 @@
 // The picture shown when the site's URL is shared (public/og-image.png): a
-// run on the screen, with a dark board and the title ZINTORI laid over it.
-// The board and the title are added to the page's DOM once the run is in
+// run on the screen, with a dark board, the title ZINTORI and a one-line
+// tagline laid over it. They are added to the page's DOM once the run is in
 // place (the game's code is not touched, and nothing is loaded from outside):
-// the title is drawn from the cell grid below, not from a font.
+// the title is drawn from the cell grid below, not from a font; the tagline
+// is set in Orbitron, the face the game itself loads from public/fonts/.
+import { setTimeout, clearTimeout } from 'node:timers';
 import type { Page } from '@playwright/test';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, GRID_WIDTH } from '../../src/config';
 
-/** The board under the title (CSS px; the picture is taken at device scale 1, so image px too). */
-export const OG_BOARD = { x: 258, y: 337, width: 684, height: 164, radius: 24 } as const;
+/** The board under the title and the tagline (CSS px; the picture is taken at device scale 1, so image px too). */
+export const OG_BOARD = { x: 258, y: 337, width: 684, height: 184, radius: 24 } as const;
 /** Near-black, letting about 40% of the field below show through. */
 const OG_BOARD_COLOR = 'rgba(8, 16, 36, 0.62)';
 
 /** The title's top left corner and the side of one of its cells (CSS px). */
-const OG_TITLE = { x: 306, y: 377, cell: 10.5 } as const;
+const OG_TITLE = { x: 306, y: 363, cell: 10.5 } as const;
 const OG_TITLE_COLOR = 'rgb(0, 255, 65)';
 /** Cells per letter across: 7 drawn and one for the gap. */
 const LETTER_COLUMNS = 8;
+
+/**
+ * The tagline, one line centred on the board: the top of its line, its size
+ * (the line's height too) and the least room kept between the text and the
+ * board's left and right edges (CSS px). No fallback face is listed: see
+ * loadOgTaglineFont().
+ */
+const OG_TAGLINE = { text: 'DRAW LINES. CLAIM TERRITORY.', top: 468, size: 34, weight: 700, family: 'Orbitron', margin: 20 } as const;
+/** How long the tagline's face may take to load (real ms; the page's clock is stopped). */
+const OG_FONT_TIMEOUT_MS = 20_000;
 
 // Each letter of ZINTORI, 8 columns by 7 rows ('#' a cell drawn).
 const LETTERS: readonly (readonly string[])[] = [
@@ -53,12 +65,71 @@ function overlayHtml(): string {
   const title =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges" ` +
     `style="position:absolute;left:${OG_TITLE.x}px;top:${OG_TITLE.y}px;overflow:visible;filter:${glow}" fill="${OG_TITLE_COLOR}">${titleRects()}</svg>`;
-  return `<div id="og-overlay" style="position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:none">${board}${title}</div>`;
+  const t = OG_TAGLINE;
+  // The text sits in a span of its own, so its width can be measured.
+  const tagline =
+    `<div id="og-tagline" style="position:absolute;left:${b.x}px;top:${t.top}px;width:${b.width}px;text-align:center;font:${t.weight} ${t.size}px/1 ${t.family};` +
+    `color:#fff;text-shadow:0 0 10px rgba(255, 255, 255, 0.45);white-space:nowrap"><span>${t.text}</span></div>`;
+  return `<div id="og-overlay" style="position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:none">${board}${title}${tagline}</div>`;
 }
 
-/** Lays the board and the title over the page. The clock is not moved. */
+/**
+ * Loads the tagline's face, and fails unless the page has it: without it the
+ * text would be drawn in some other face. (document.fonts.check() alone does
+ * not tell: it is also true when the page has no such face.) The clock is not
+ * moved; the wait is cut off on real time.
+ */
+export async function loadOgTaglineFont(page: Page): Promise<void> {
+  const { text, size, weight, family } = OG_TAGLINE;
+  const font = `${weight} ${size}px ${family}`;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`og-image: the font "${font}" did not load within ${OG_FONT_TIMEOUT_MS}ms`)), OG_FONT_TIMEOUT_MS);
+  });
+  const load = page.evaluate<{ faces: Array<{ family: string; status: string }>; error: string | null }>(
+    `document.fonts.load(${JSON.stringify(font)}, ${JSON.stringify(text)}).then(
+      (faces) => ({ faces: faces.map((f) => ({ family: f.family, status: f.status })), error: null }),
+      (error) => ({ faces: [], error: String(error) })
+    )`
+  );
+  try {
+    const { faces, error } = await Promise.race([load, timeout]);
+    const loaded = faces.length > 0 && faces.every((f) => f.family.replace(/["']/g, '') === family && f.status === 'loaded');
+    if (!loaded) throw new Error(`og-image: the font "${font}" is not loaded: ${error ?? JSON.stringify(faces)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Lays the board, the title and the tagline (its face loaded first: loadOgTaglineFont()) over the page. The clock is not moved. */
 export async function addOgOverlay(page: Page): Promise<void> {
   await page.evaluate(`(() => { document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(overlayHtml())}); return true; })()`);
+}
+
+/**
+ * Fails unless the tagline, as laid out, is one line inside the board's
+ * margins at its own height. The height is read from the line's box: the
+ * span's follows the face's metrics, not the line's height.
+ */
+export async function expectOgTaglineInBoard(page: Page): Promise<void> {
+  const m = await page.evaluate<{ lines: number; left: number; right: number; width: number; top: number; height: number }>(
+    `(() => {
+      const line = document.getElementById('og-tagline');
+      const span = line.firstElementChild;
+      const s = span.getBoundingClientRect();
+      const l = line.getBoundingClientRect();
+      return { lines: span.getClientRects().length, left: s.left, right: s.right, width: s.width, top: l.top, height: l.height };
+    })()`
+  );
+  if (process.argv.includes('--log')) console.log(`  og-image tagline: left ${m.left.toFixed(2)}, width ${m.width.toFixed(2)}`);
+  const minLeft = OG_BOARD.x + OG_TAGLINE.margin;
+  const maxRight = OG_BOARD.x + OG_BOARD.width - OG_TAGLINE.margin;
+  if (m.lines !== 1 || m.left < minLeft || m.right > maxRight) {
+    throw new Error(`og-image: the tagline is not one line within x ${minLeft}..${maxRight}: ${JSON.stringify(m)}`);
+  }
+  if (m.top !== OG_TAGLINE.top || m.height !== OG_TAGLINE.size) {
+    throw new Error(`og-image: the tagline's line is not at top ${OG_TAGLINE.top}, height ${OG_TAGLINE.size}: ${JSON.stringify(m)}`);
+  }
 }
 
 /**

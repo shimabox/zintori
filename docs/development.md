@@ -31,7 +31,7 @@ npm run docs:shots # 文書用スクリーンショット（docs/images/）と�
 
 `docs/images/` の画面写真（`readme-share-card.png` を除く）は `npm run docs:shots` で撮り直せます。ビルドしてローカルで配信し、偽装した時計と作りもののランキングで毎回同じ画面を撮ります（`npm run docs:shots -- hud wisp` のように名前を渡すとその画像だけ）。今の画像は macOS の Playwright Chromium で撮っています。画面が変わったら流し直してください。
 
-`npm run docs:shots` は、URL を貼ったときのカードの画像 `public/og-image.png`（1200×630。遊んでいる途中の画面に、題字 ZINTORI を載せた板を重ねたもの）も撮ります。それだけを撮るときは `npm run docs:shots -- og-image` です。
+`npm run docs:shots` は、URL を貼ったときのカードの画像 `public/og-image.png`（1200×630。遊んでいる途中の画面に、題字 ZINTORI と紹介の一文を載せた板を重ねたもの。文はゲームに同梱の書体 Orbitron で描きます）も撮ります。それだけを撮るときは `npm run docs:shots -- og-image` です。
 
 撮影スクリプトはビルドしてから画像を書き出すので、撮った直後の `dist/`（`npm run preview` が配るもの）には撮る前の `og-image.png` が入っています。撮った結果は `public/og-image.png` を開いて確かめてください。`npm run preview` で確かめるときは、撮ったあとに `npm run build` を流します。
 

@@ -25,7 +25,7 @@ import {
 } from '../../src/config';
 import { demoReplayPayload } from './demoReplay';
 import { ALL_HINTS, probe, type OpenPage, type PageSetup, type Probe, type RankingEntry, type Viewport } from './page';
-import { addOgOverlay, expectWispsClearOfBoard } from './ogImage';
+import { addOgOverlay, expectOgTaglineInBoard, expectWispsClearOfBoard, loadOgTaglineFont } from './ogImage';
 import { installSurgeRun, playSurgeRunTo, SURGE_RUN_SEED } from './surgeRun';
 import {
   advanceUntilShown,
@@ -890,7 +890,7 @@ export const SHOTS: Shot[] = [
 
   // public/og-image.png: the card shown when the site's URL is shared
   {
-    // readme-playing's run, with the board and the title laid over it (./ogImage.ts).
+    // readme-playing's run, with the board, the title and the tagline laid over it (./ogImage.ts).
     name: 'og-image',
     out: 'public/og-image.png',
     server: 'preview',
@@ -898,7 +898,9 @@ export const SHOTS: Shot[] = [
     prepare: async (page) => {
       await midRun(page);
       await expectWispsClearOfBoard(page);
+      await loadOgTaglineFont(page);
       await addOgOverlay(page);
+      await expectOgTaglineInBoard(page);
     },
   },
 ];
