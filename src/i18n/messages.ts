@@ -100,6 +100,14 @@ export const messages = {
   'gameOver.hintRetry': tr('PRESS ANY KEY OR TAP FIELD TO RETRY', 'キーか盤面のタップでもう一度'),
   'gameOver.hintSubmission': tr('POST OR SKIP TO CONTINUE', 'SUBMIT か SKIP で続行'),
 
+  // --- Share -----------------------------------------------------------------
+  // The text of the post POST TO X opens (not drawn on screen): a sentence,
+  // so it follows the page's language. `score` is already comma-grouped.
+  'share.postText': tr(
+    (stage: number, score: string) => `I scored ${score} and reached stage ${stage} in ZINTORI! #ZINTORI`,
+    (stage: number, score: string) => `ZINTORI で STAGE ${stage} / SCORE ${score} を記録！ #ZINTORI`
+  ),
+
   // --- Ranking list ----------------------------------------------------------
   'ranking.button': same('RANKING'),
   'ranking.heading': same('RANKING'),

@@ -1,9 +1,9 @@
 // The page in Japanese (a ja-JP browser, or ?lang=ja): the sentences —
 // directions, notices, status and error lines — are Japanese, while the HUD,
 // headings, buttons and the field's size stay as they are in English. Also
-// checks that the share text and what is sent to the server do not change
-// with the language. Everything runs on a faked page clock
-// (tests/e2e/support/fakeClock.ts), so budgets are game time.
+// checks that the text POST TO X shares follows the page's language, while
+// what is sent to the server does not change with it. Everything runs on a
+// faked page clock (tests/e2e/support/fakeClock.ts), so budgets are game time.
 import { test, expect, type Page } from '@playwright/test';
 import { advanceToSubmissionPanel, advanceUntil, loseAllLivesToIgniter } from './support/fakeClock';
 import { expectFieldFitsGameRoot } from './support/fieldLayout';
@@ -349,7 +349,7 @@ test.describe('in a Japanese browser', () => {
     });
   }
 
-  test('POST TO X shares the same text and sends the same score as in English', async ({ page, context }) => {
+  test('POST TO X shares a Japanese text and sends the same score as in English', async ({ page, context }) => {
     const shares: unknown[] = [];
     await page.route('**/share', async (route) => {
       shares.push(route.request().postDataJSON());
