@@ -39,6 +39,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Build for game portals
+        run: npm run build:portal
+
+      - name: Pack the portal build
+        run: npm run zip:portal
+
   # On pushes to main and on pull requests into main. A push to a PR's branch
   # starts both a push run and a pull_request run; only the pull_request one
   # runs E2E, so it never runs twice for the same commit. Retargeting an open
@@ -82,6 +88,46 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The packed portal build in an iframe (playwright.portal.config.ts), when
+  # the E2E suite runs and beside it. On a runner of its own, so it builds and
+  # packs the zip again.
+  portal:
+    needs: check
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build for game portals
+        run: npm run build:portal
+
+      - name: Pack the portal build
+        run: npm run zip:portal
+
+      - name: Portal build tests
+        run: npm run e2e:portal
+
+      - name: Upload Playwright traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results-portal
           path: test-results/
           retention-days: 7
           if-no-files-found: ignore
