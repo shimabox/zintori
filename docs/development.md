@@ -18,6 +18,8 @@ ZINTORI を手元で開発するための情報（技術スタック、開発コ
 ```bash
 npm run dev        # 開発サーバ起動
 npm run build      # プロダクションビルド（dist/）
+npm run build:portal # 投稿サイト向けのビルド（dist-portal/。docs/portal-build.md）
+npm run zip:portal # 投稿サイト向けのビルドを ZIP にする（release/）
 npm test           # ユニットテスト（Vitest）
 npm run e2e        # E2E スモークテスト（Playwright）
 npm run lint       # ESLint
@@ -77,6 +79,7 @@ scripts/
 docs/
 ├── how-to-play.md               # 遊び方ガイド
 ├── development.md               # 開発ガイド
+├── portal-build.md              # 投稿サイト向けビルド（ZIP の作り方と投稿後の確認）
 ├── first-plan.md                # 最初の企画メモ
 ├── plan.md                      # 実装計画書
 ├── plan-cloudflare-x-share.md   # Cloudflare 移行と X シェアの計画書
