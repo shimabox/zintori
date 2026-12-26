@@ -24,6 +24,12 @@ async function expectVisibleButtonsWithPositiveGeometry(
   }
 }
 
+/** No author credit and no link to the author's X page anywhere on the page. */
+async function expectNoAuthorCredit(page: Page): Promise<void> {
+  await expect(page.locator('#credit-link')).toHaveCount(0);
+  await expect(page.locator('a[href*="x.com/shimabox"]')).toHaveCount(0);
+}
+
 async function expectSideGeometry(page: Page): Promise<void> {
   await expectVisibleButtonsWithPositiveGeometry(page, '#touch-dpad button', 4);
   await expectVisibleButtonsWithPositiveGeometry(
@@ -34,8 +40,8 @@ async function expectSideGeometry(page: Page): Promise<void> {
   await expect(page.locator('#hud-line1')).toBeVisible();
   await expect(page.locator('#hud-line2')).toBeVisible();
   await expect(page.locator('#hud-line3')).toBeVisible();
-  await expect(page.locator('#credit-link')).toBeVisible();
   await expect(page.locator('#mute-button')).toBeVisible();
+  await expectNoAuthorCredit(page);
 
   const geometry = await page.evaluate(() => {
     const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -48,7 +54,6 @@ async function expectSideGeometry(page: Page): Promise<void> {
     const hudRow = rect('#hud-row');
     const fast = rect('#touch-actions > div:first-child button:nth-child(2)');
     const slow = rect('#touch-actions > div:first-child button:nth-child(1)');
-    const credit = rect('#credit-link');
     const mute = rect('#mute-button');
     const obstacles = [canvas, hudRow, fast, slow];
     const lines = [...document.querySelectorAll<HTMLElement>('#hud-line1, #hud-line2, #hud-line3')];
@@ -64,28 +69,24 @@ async function expectSideGeometry(page: Page): Promise<void> {
       sideGapDifference: Math.abs(
         actionCluster.left - canvas.right - (canvas.left - dpad.right),
       ),
-      extrasTop: Math.min(credit.top, mute.top),
-      extrasRight: Math.max(credit.right, mute.right),
-      creditClear: obstacles.every((obstacle) => !overlaps(credit, obstacle)),
+      muteTop: mute.top,
+      muteRight: mute.right,
       muteClear: obstacles.every((obstacle) => !overlaps(mute, obstacle)),
       canvasCenterX: canvas.left + canvas.width / 2,
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
       linesUnclipped: lines.every((line) => line.scrollWidth <= line.clientWidth),
       hudChildren: [...document.querySelector('#hud-row')!.children].map((child) => child.id),
-      actionsContainExtras:
-        document
-          .querySelector('#touch-actions')!
-          .contains(document.querySelector('#credit-link')) &&
-        document.querySelector('#touch-actions')!.contains(document.querySelector('#mute-button')),
+      actionsContainMute: document
+        .querySelector('#touch-actions')!
+        .contains(document.querySelector('#mute-button')),
     };
   });
 
   expect(geometry.dpadRight).toBeLessThan(geometry.canvasLeft);
   expect(geometry.canvasRight).toBeLessThan(geometry.actionsLeft);
-  expect(geometry.extrasTop).toBeLessThanOrEqual(10);
-  expect(geometry.extrasRight).toBeGreaterThanOrEqual(geometry.viewportWidth - 12);
-  expect(geometry.creditClear).toBe(true);
+  expect(geometry.muteTop).toBeLessThanOrEqual(10);
+  expect(geometry.muteRight).toBeGreaterThanOrEqual(geometry.viewportWidth - 12);
   expect(geometry.muteClear).toBe(true);
   expect(geometry.sideGapDifference).toBeLessThanOrEqual(2);
   expect(Math.abs(geometry.canvasCenterX - geometry.viewportWidth / 2)).toBeLessThanOrEqual(2);
@@ -97,7 +98,7 @@ async function expectSideGeometry(page: Page): Promise<void> {
   expect(geometry.canvasBottom).toBeLessThanOrEqual(geometry.viewportHeight);
   expect(geometry.linesUnclipped).toBe(true);
   expect(geometry.hudChildren).toEqual(['hud']);
-  expect(geometry.actionsContainExtras).toBe(true);
+  expect(geometry.actionsContainMute).toBe(true);
 }
 
 test.describe('Pixel 5 landscape touch layout', () => {
@@ -124,7 +125,7 @@ test.describe('Pixel 5 landscape touch layout', () => {
       await page
         .locator('#hud-row > *')
         .evaluateAll((children) => children.map((child) => child.id))
-    ).toEqual(['hud', 'credit-link', 'mute-button']);
+    ).toEqual(['hud', 'mute-button']);
 
     await page.setViewportSize({ width: 802, height: 293 });
     await expectLayout(page, 'side');
@@ -136,11 +137,10 @@ test.describe('Pixel 5 portrait touch layout', () => {
   const { defaultBrowserType: _defaultBrowserType, ...pixel5 } = devices['Pixel 5'];
   test.use({ ...pixel5 });
 
-  test('keeps controls below the field and HUD extras in their original order', async ({
-    page,
-  }) => {
+  test('keeps controls below the field and the mute button after the HUD', async ({ page }) => {
     await page.goto(APP_URL);
     await expectLayout(page, 'bottom');
+    await expectNoAuthorCredit(page);
     // The six controls and the PAUSE button (src/input/touch.ts).
     await expect(page.locator('#touch-controls button')).toHaveCount(7);
 
@@ -150,7 +150,7 @@ test.describe('Pixel 5 portrait touch layout', () => {
       hudChildren: [...document.querySelector('#hud-row')!.children].map((child) => child.id),
     }));
     expect(positions.controlsTop).toBeGreaterThanOrEqual(positions.canvasBottom);
-    expect(positions.hudChildren).toEqual(['hud', 'credit-link', 'mute-button']);
+    expect(positions.hudChildren).toEqual(['hud', 'mute-button']);
     if (evidenceDir) await page.screenshot({ path: `${evidenceDir}/pixel-5-portrait.png` });
   });
 });
@@ -164,7 +164,7 @@ async function hudFontSize(page: Page): Promise<number> {
 async function expectBottomHudOrder(page: Page): Promise<void> {
   expect(
     await page.locator('#hud-row > *').evaluateAll((children) => children.map((child) => child.id)),
-  ).toEqual(['hud', 'credit-link', 'mute-button']);
+  ).toEqual(['hud', 'mute-button']);
 }
 
 // Narrow touch landscapes (center column below TOUCH_SIDE_MIN_FIELD_WIDTH)
@@ -273,4 +273,6 @@ test('keeps touch controls hidden on desktop', async ({ page }) => {
   await page.goto(APP_URL);
   await expectLayout(page, 'bottom');
   await expect(page.locator('#touch-controls')).toBeHidden();
+  await expect(page.locator('#mute-button')).toBeVisible();
+  await expectNoAuthorCredit(page);
 });

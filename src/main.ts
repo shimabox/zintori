@@ -235,10 +235,10 @@ declare global {
 // #game-root below.
 const HUD_GAP_PX = 6;
 
-// #hud-row's own internal flex `gap` (between #hud, the credit link, and the
-// mute button — see getHudRowElement() below). Kept as a constant, like
-// HUD_GAP_PX above, so measureNonHudRowWidth()'s single-line-fit prediction
-// (updateHudMode()) stays in sync with the actual CSS value.
+// #hud-row's own internal flex `gap` (between #hud and the mute button — see
+// getHudRowElement() below). Kept as a constant, like HUD_GAP_PX above, so
+// measureNonHudRowWidth()'s single-line-fit prediction (updateHudMode())
+// stays in sync with the actual CSS value.
 const HUD_ROW_GAP_PX = 8;
 
 // Get or create the responsive root that hosts the HUD row + canvas
@@ -269,8 +269,8 @@ function getGameRootElement(): HTMLDivElement {
 
 // Get or create the HUD row (docs/plan.md §12.1 "HUDをフィールド直上に"):
 // a flex row that always holds the HUD text and, in bottom mode, also holds
-// the credit link and MUTE button. Side mode fixes those extras in the
-// viewport's top-right corner via #touch-actions-extra. Its width is kept
+// the MUTE button. Side mode fixes that button in the viewport's top-right
+// corner via #touch-actions-extra. Its width is kept
 // exactly in sync with the canvas's on-screen (CSS) width by
 // fitCanvasToViewport(), so it always reads as "the same width as, and directly
 // above, the field" regardless of viewport shape.
@@ -438,36 +438,6 @@ function getTitleDemoLabelElement(wrap: HTMLDivElement): HTMLDivElement {
     wrap.appendChild(label);
   }
   return label;
-}
-
-// Get or create the credit link (author attribution). It sits between #hud and
-// #mute-button in the HUD row in bottom mode, then moves with the mute button
-// into the viewport's fixed top-right corner via #touch-actions-extra in side
-// mode. It must keep pointer-events enabled
-// because the HUD row itself disables them. Uses a smaller font than the mute
-// button for a modest appearance.
-function getCreditLinkElement(row: HTMLDivElement): HTMLAnchorElement {
-  let link = document.getElementById('credit-link') as HTMLAnchorElement | null;
-  if (!link) {
-    link = document.createElement('a');
-    link.id = 'credit-link';
-    link.href = 'https://x.com/shimabox';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = '@shimabox';
-    link.style.flex = '0 0 auto';
-    link.style.font = HUD_FONT;
-    link.style.color = HUD_ACCENT_COLOR;
-    link.style.fontSize = '0.8em';
-    link.style.opacity = '0.85';
-    link.style.textDecoration = 'none';
-    link.style.whiteSpace = 'nowrap';
-    link.style.pointerEvents = 'auto';
-    link.style.userSelect = 'none';
-    link.style.cursor = 'pointer';
-    row.appendChild(link);
-  }
-  return link;
 }
 
 // Get or create the mute toggle button (docs/plan.md §3.8: "ミュートボタン
@@ -671,7 +641,6 @@ let titleMenu: TitleMenu;
 // The `?debug` panel once it has mounted (dev builds only), else null.
 let debugPanel: DebugPanelHandle | null = null;
 let muteButton: HTMLButtonElement;
-let creditLink: HTMLAnchorElement;
 
 // THE PAUSE (src/pause.ts): P / Escape, the touch PAUSE button and the page
 // being hidden pause live play; while paused the fixed-step loop runs no
@@ -1078,10 +1047,9 @@ function init(): void {
   const touchControls = document.getElementById('touch-controls');
   if (touchControls) markEnglishOnly(touchControls);
 
-  // Initially appended to #hud-row in this order (hud, creditLink, then
-  // muteButton). Bottom mode retains that visual order; side mode fixes the
-  // two extras in the viewport's top-right corner via #touch-actions-extra,
-  // preserving their relative order.
+  // Initially appended to #hud-row in this order (hud, then muteButton).
+  // Bottom mode retains that visual order; side mode fixes the mute button in
+  // the viewport's top-right corner via #touch-actions-extra.
   hud = getHudElement(hudRow);
   hudLine1 = getHudLineElement(hud, 'hud-line1');
   hudLine2 = getHudLineElement(hud, 'hud-line2');
@@ -1105,9 +1073,9 @@ function init(): void {
   loadFxFonts();
   // Matches `hudTwoLineMode`'s own `false` initial value (module scope)
   // until the real, geometry-based decision runs — see updateHudMode() —
-  // from the fitCanvasToViewport() call below (which needs the credit
-  // link/muteButton to already exist to measure them, so it can't run any
-  // earlier than this point in init()).
+  // from the fitCanvasToViewport() call below (which needs muteButton to
+  // already exist to measure it, so it can't run any earlier than this
+  // point in init()).
   hudLine2.style.display = 'none';
   hudLine3.style.display = 'none';
   screen = getScreenElement(canvasWrap);
@@ -1225,7 +1193,6 @@ function init(): void {
   const music = new BgmPlayer(() => sfx.getAudioGraph());
   music.setEnabled(true);
   bgm = music;
-  creditLink = getCreditLinkElement(hudRow);
   muteButton = getMuteButtonElement(hudRow, toggleMute);
   updateMuteButtonLabel();
   // Mobile autoplay restrictions (docs/plan.md §3.8): AudioContext can only
@@ -1545,10 +1512,8 @@ function updateTouchLayout(): void {
   if (layout === 'side') {
     const extra = document.getElementById('touch-actions-extra');
     if (!extra) return;
-    extra.appendChild(creditLink);
     extra.appendChild(muteButton);
   } else {
-    hudRow.appendChild(creditLink);
     hudRow.appendChild(muteButton);
   }
   // Side mode sets a smaller font on the button (index.html), so its reserved
@@ -1656,20 +1621,19 @@ function predictCanvasScale(hudRowHeightPx: number): number {
   return Math.min(availW / CANVAS_WIDTH, availH / CANVAS_HEIGHT);
 }
 
-// The width hudRow's non-#hud children (the credit link, the mute button,
-// and — only when `?debug` mounted it, see init() — the DEBUG badge) plus
-// #hud-row's own flex gaps between them all take up, regardless of hudRow's
-// own width. Sums *every* current child of hudRow except #hud itself,
-// rather than naming each sibling individually: a hardcoded credit-link +
-// mute-button sum silently went stale
+// The width hudRow's non-#hud children (the mute button and — only when
+// `?debug` mounted it, see init() — the DEBUG badge) plus #hud-row's own flex
+// gaps between them all take up, regardless of hudRow's own width. Sums
+// *every* current child of hudRow except #hud itself, rather than naming each
+// sibling individually: a hardcoded sum silently went stale
 // the moment the DEBUG badge was appended after this module's own initial
 // layout pass, so any element hudRow ever gains automatically counts here
 // too, with no further changes needed here. Safe to measure each child at
 // *whatever* width it currently happens to be rendered at, regardless of
 // hudRow's own current width: every non-#hud child sets `flex: 0 0 auto`
-// (getCreditLinkElement()/getMuteButtonElement()/debug/panel.ts's
-// buildDebugBadge()), so none of them stretch or shrink to fit hudRow — no
-// need to actually lay hudRow out at a candidate width first.
+// (getMuteButtonElement()/debug/panel.ts's buildDebugBadge()), so none of
+// them stretch or shrink to fit hudRow — no need to actually lay hudRow out
+// at a candidate width first.
 function measureNonHudRowWidth(): number {
   let width = 0;
   let gapCount = 0;
@@ -2354,7 +2318,7 @@ function placeTitleDemoLabel(atTop: boolean): void {
 }
 
 // What the Title menu must not cover: every shown touch control (the d-pad
-// with its wider hit area), the SOUND button and the credit.
+// with its wider hit area) and the SOUND button.
 function titleMenuAvoidRects(): TitleMenuRect[] {
   const rects: TitleMenuRect[] = [];
   const add = (el: Element | null, grow = 0) => {
@@ -2366,7 +2330,6 @@ function titleMenuAvoidRects(): TitleMenuRect[] {
   add(document.getElementById('touch-dpad'), TOUCH_DPAD_HIT_MARGIN);
   for (const button of document.querySelectorAll('#touch-controls button')) add(button);
   add(muteButton);
-  add(creditLink);
   return rects;
 }
 

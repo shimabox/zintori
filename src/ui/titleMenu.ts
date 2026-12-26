@@ -14,9 +14,8 @@
 //    tag then moves to the field's top-left corner.
 //
 // Wherever it is, it keeps clear of the touch controls' hit areas (wider than
-// the controls themselves) and the SOUND button and credit. The place is
-// decided again whenever the field is resized and whenever the title text
-// changes.
+// the controls themselves) and the SOUND button. The place is decided again
+// whenever the field is resized and whenever the title text changes.
 //
 // A press on the row's own box (between or around its buttons) is taken by
 // the row, so a near miss on a small button never starts a run. While the
@@ -66,7 +65,7 @@ export interface TitleMenuPlacementInput {
   demoReserve: TitleMenuRect;
   /** The part of the page shown unclipped: #game-root's box within the screen. */
   visible: TitleMenuRect;
-  /** What the row must never cover: the touch controls' hit areas, the SOUND button, the credit. */
+  /** What the row must never cover: the touch controls' hit areas and the SOUND button. */
   avoid: readonly TitleMenuRect[];
   /** The row's width. */
   width: number;

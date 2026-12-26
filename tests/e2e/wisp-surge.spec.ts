@@ -287,7 +287,7 @@ async function obstacles(page: Page): Promise<{ canvas: Rect; others: Array<{ na
     const toRect = (r: DOMRect) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
     const canvas = document.getElementById('game-canvas')!.getBoundingClientRect();
     const others: Array<{ name: string; rect: { left: number; top: number; right: number; bottom: number } }> = [];
-    const selectors = ['#hud-row', '#pause-button', '#hint-bar', '#touch-dpad button', '#touch-actions button', '#mute-button', '#credit-link'];
+    const selectors = ['#hud-row', '#pause-button', '#hint-bar', '#touch-dpad button', '#touch-actions button', '#mute-button'];
     for (const selector of selectors) {
       document.querySelectorAll<HTMLElement>(selector).forEach((el, i) => {
         const r = el.getBoundingClientRect();

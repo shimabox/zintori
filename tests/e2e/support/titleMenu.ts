@@ -49,7 +49,6 @@ export interface TitleLayout {
   demo: Box | null;
   hud: Box | null;
   mute: Box | null;
-  credit: Box | null;
   /** The touch controls' own boxes (shown ones only). */
   touch: Box[];
   /** The d-pad's hit area: its box grown by TOUCH_DPAD_HIT_MARGIN. */
@@ -74,7 +73,6 @@ export async function titleLayout(page: Page): Promise<TitleLayout> {
       demo: q('#title-demo-label'),
       hud: q('#hud'),
       mute: q('#mute-button'),
-      credit: q('#credit-link'),
       touch: [...document.querySelectorAll('#touch-controls button, #touch-dpad')].map((el) => b(el)).filter((x) => x !== null),
       dpad: q('#touch-dpad'),
     };
@@ -91,7 +89,6 @@ export async function titleLayout(page: Page): Promise<TitleLayout> {
     demo: raw.demo,
     hud: raw.hud,
     mute: raw.mute,
-    credit: raw.credit,
     touch: raw.touch as Box[],
     dpadHit: grow(raw.dpad),
   };
@@ -110,9 +107,9 @@ export function demoReserve(l: TitleLayout): Box {
   return box(d.left, l.field.bottom - bottomInset - d.height, d.width, d.height);
 }
 
-/** What no part of the row may cover: the touch controls (the d-pad by its hit area), the SOUND button and the credit. */
+/** What no part of the row may cover: the touch controls (the d-pad by its hit area) and the SOUND button. */
 export function mustAvoid(l: TitleLayout): Box[] {
-  return [...l.touch, ...(l.dpadHit ? [l.dpadHit] : []), ...(l.mute ? [l.mute] : []), ...(l.credit ? [l.credit] : [])];
+  return [...l.touch, ...(l.dpadHit ? [l.dpadHit] : []), ...(l.mute ? [l.mute] : [])];
 }
 
 /**

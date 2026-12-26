@@ -568,7 +568,7 @@ for (const vp of VIEWPORTS) {
           expect(state.canvas).toEqual(before.canvas);
           expect(state.hudTwoLine).toBe(before.hudTwoLine);
           expect(state.buttons).toEqual(before.buttons);
-          expect(state.hudChildren).toEqual(state.layout === 'side' ? ['hud'] : ['hud', 'credit-link', 'mute-button']);
+          expect(state.hudChildren).toEqual(state.layout === 'side' ? ['hud'] : ['hud', 'mute-button']);
         }
 
         const fit = await page.evaluate(() => {
