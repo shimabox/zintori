@@ -72,6 +72,7 @@ const JAPANESE_SENTENCES: Record<string, string | ((...args: never[]) => string)
   'gameOver.hintRetry': 'キーか盤面のタップでもう一度',
   'gameOver.hintSubmission': 'SUBMIT か SKIP で続行',
   'gameOver.easyPrompt': 'タイトルで EASY を選べます',
+  'share.postText': 'ZINTORI で STAGE 3 / SCORE 45,600 を記録！ #ZINTORI',
   'ranking.notice':
     'X のハンドルは自己申告で、本人確認はしていません。スコアは投稿後に検査されることがあり、無効と分かった記録は削除されます。',
   'ranking.loading': '読み込み中...',
@@ -137,10 +138,12 @@ const JAPANESE_SENTENCES: Record<string, string | ((...args: never[]) => string)
 
 // Placeholder arguments for the keys that take them: each `{name}` of the
 // design's table is filled with its own name, so the template reads back.
+// The post's text takes a stage and a comma-grouped score instead.
 const TEMPLATE_ARGS: Record<string, unknown[]> = {
   'submit.kept': ['{label}', '{value}'],
   'submit.notAcceptedWith': ['{error}'],
   'submit.tooManyClaims': ['{claims}', '{max}'],
+  'share.postText': [3, '45,600'],
 };
 
 // Sample arguments for every other key that takes some.
@@ -225,6 +228,13 @@ describe('messages', () => {
     expect(t('howTo.heading')).toBe('HOW TO PLAY');
     expect(t('howTo.closeButton')).toBe('CLOSE');
     expect(t('howTo.playWithHints')).toBe('PLAY WITH HINTS');
+  });
+
+  it('has the text POST TO X shares in each language', () => {
+    setLocale('en');
+    expect(t('share.postText', 3, '45,600')).toBe('I scored 45,600 and reached stage 3 in ZINTORI! #ZINTORI');
+    setLocale('ja');
+    expect(t('share.postText', 3, '45,600')).toBe('ZINTORI で STAGE 3 / SCORE 45,600 を記録！ #ZINTORI');
   });
 
   it('has the GAME OVER highlight and the distance to the best in English in both languages', () => {

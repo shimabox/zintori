@@ -49,5 +49,6 @@ describe('GET /s id gate', () => {
     expect(html).toContain(`${ORIGIN}/og?id=${VALID_ID}`);
     expect(html).toContain('SCORE 1,234');
     expect(html).toContain('STAGE 3 / HI 5,678');
+    expect(html).toContain('STAGE 3 / HI 5,678 — A free territory-claiming arcade game for your browser.');
   });
 });

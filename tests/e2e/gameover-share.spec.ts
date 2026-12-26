@@ -145,7 +145,7 @@ test('GAME OVER modal shows score/stage, shares to X, and returns to Title', asy
   expect(popupUrl.hostname).toBe('twitter.com');
   expect(popupUrl.pathname).toBe('/intent/tweet');
   expect(popupUrl.searchParams.get('text')).toBe(
-    `ZINTORI で STAGE ${stage} / SCORE ${score.toLocaleString('en-US')} を記録！ #ZINTORI`
+    `I scored ${score.toLocaleString('en-US')} and reached stage ${stage} in ZINTORI! #ZINTORI`
   );
   expect(popupUrl.searchParams.get('url')).toBe(`http://localhost:4173/s?id=e2e-test-id`);
   await popup.close();
