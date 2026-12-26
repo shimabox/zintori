@@ -21,6 +21,7 @@ import {
   GAMEOVER_SPARK_DISTANCE_PX,
 } from '../config';
 import { t, type MessageKey } from '../i18n';
+import { PORTAL_BUILD } from '../portalBuild';
 import { applySentenceFont } from './sentenceFont';
 import {
   gameOverHighlightText,
@@ -542,6 +543,9 @@ export class GameOverModal {
   }
 
   private async handleShareClick(): Promise<void> {
+    // The portal build never shows the button and has no server to share
+    // through; returning here also keeps the request out of its bundle.
+    if (PORTAL_BUILD) return;
     // Repeat-click guard (docs/plan-cloudflare-x-share.md Phase 1: "連打防
     // 止"): ignored entirely while a request is already in flight.
     if (this.sharing) return;

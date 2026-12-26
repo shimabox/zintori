@@ -36,6 +36,8 @@ import { stageClearText } from './stageClearText';
 import { StageResultTally, StageResultCounter, stageResultScreen } from './stageResult';
 import { initGameOverModal, GameOverModal } from './ui/gameOverModal';
 import { base64ToBytes, initRankingUI, isReplayPayloadPlayable, RankingUI } from './ui/ranking';
+import { initOfflineRankingUI } from './ui/rankingOffline';
+import { PORTAL_BUILD } from './portalBuild';
 import { TitleDemo, type TitleDemoTick } from './titleDemo';
 import { TitleDemoFadeIn } from './titleDemoFade';
 import { TitleDemoLabelFade, titleDemoLabelTarget, type TitleDemoLabelTarget } from './titleDemoLabel';
@@ -1091,7 +1093,8 @@ function init(): void {
     onRetry: () => requestModalAction('retry'),
     onTitle: () => requestModalAction('title'),
   });
-  rankingUI = initRankingUI({
+  // The portal build has no ranking server to ask (src/portalBuild.ts).
+  rankingUI = PORTAL_BUILD ? initOfflineRankingUI() : initRankingUI({
     anchor: canvasWrap,
     getSession: () => session,
     getRunId: () => runTracker.getRunId(),
@@ -1161,7 +1164,8 @@ function init(): void {
   });
   difficultyToggle.setDifficulty(session.getNextDifficulty());
   // Left to right, and in this order for Tab.
-  titleMenu.setButtons([howToPlay.getButton(), rankingUI.getTitleButton()!, difficultyToggle.getButton()], () =>
+  const rankingButtons = PORTAL_BUILD ? [] : [rankingUI.getTitleButton()!];
+  titleMenu.setButtons([howToPlay.getButton(), ...rankingButtons, difficultyToggle.getButton()], () =>
     difficultyToggle.reserveWidth()
   );
   // The board's entry score for the HUD's goal slot: asked for once now, and
@@ -1174,7 +1178,7 @@ function init(): void {
   // screen simply keeps its still board.
   titleDemoLabel = getTitleDemoLabelElement(canvasWrap);
   titleDemo = new TitleDemo<ReplayEngine>({
-    fetchReplay: async (id) => {
+    fetchReplay: PORTAL_BUILD ? async () => null : async (id) => {
       const res = await fetch(`/api/ranking/${encodeURIComponent(id)}/replay`);
       return res.ok ? ((await res.json()) as unknown) : null;
     },
@@ -1342,6 +1346,11 @@ function init(): void {
       fitCanvasToViewport();
     });
   }
+
+  // A portal shows the game in an iframe, which gets no key until it has the
+  // focus: ask for it once, for a frame made by the player's own click. Where
+  // the browser refuses, the first click on the game gives it.
+  if (PORTAL_BUILD) window.focus();
 
   renderFrame();
 }
@@ -2612,8 +2621,9 @@ function renderFrame(): void {
         reason: session.getGameOverReason() ?? undefined,
         highlight: view.highlight,
         bestLine: view.bestLine,
-        // An EASY run is tagged, and not shared, as it is not ranked.
-        share: session.getDifficulty() === 'normal',
+        // An EASY run is tagged, and not shared, as it is not ranked. The
+        // portal build shares none: the share needs the main site's server.
+        share: !PORTAL_BUILD && session.getDifficulty() === 'normal',
         easy: session.getDifficulty() === 'easy',
         easyPrompt: view.prompt,
       });
