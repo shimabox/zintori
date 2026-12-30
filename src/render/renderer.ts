@@ -110,6 +110,9 @@ export class Renderer {
   // why this exists).
   private columnBoundaries: Float64Array;
   private rowBoundaries: Float64Array;
+  // The same boundaries as whole pixels of the canvas, for drawLineCell().
+  private columnPixels: Float64Array;
+  private rowPixels: Float64Array;
   // Fill reveal (only while an FxFrame is passed to render()): every cell's
   // state as drawn on the previous frame, so the frame a claim arrives on can
   // tell which cells just became claimed. `revealDistance` holds, for those
@@ -154,8 +157,8 @@ export class Renderer {
     // Until the board's size on the screen is known (setBackingSize()).
     this.size = standardBackingSize(window.devicePixelRatio || 1);
     this.applySize();
-    this.columnBoundaries = buildCellBoundaries(CANVAS_WIDTH / RENDER_SCALE, this.size.scaleX);
-    this.rowBoundaries = buildCellBoundaries(CANVAS_HEIGHT / RENDER_SCALE, this.size.scaleY);
+    [this.columnPixels, this.columnBoundaries] = buildCellBoundaries(CANVAS_WIDTH / RENDER_SCALE, this.size.scaleX);
+    [this.rowPixels, this.rowBoundaries] = buildCellBoundaries(CANVAS_HEIGHT / RENDER_SCALE, this.size.scaleY);
 
     // Pre-render the static background (fill + subtle grid pattern) once.
     // Per-frame rendering becomes a single drawImage instead of ~19k strokeRect calls.
@@ -174,8 +177,8 @@ export class Renderer {
     if (isSameBackingSize(size, this.size)) return;
     this.size = size;
     this.applySize();
-    this.columnBoundaries = buildCellBoundaries(CANVAS_WIDTH / RENDER_SCALE, size.scaleX);
-    this.rowBoundaries = buildCellBoundaries(CANVAS_HEIGHT / RENDER_SCALE, size.scaleY);
+    [this.columnPixels, this.columnBoundaries] = buildCellBoundaries(CANVAS_WIDTH / RENDER_SCALE, size.scaleX);
+    [this.rowPixels, this.rowBoundaries] = buildCellBoundaries(CANVAS_HEIGHT / RENDER_SCALE, size.scaleY);
   }
 
   private applySize(): void {
@@ -290,7 +293,7 @@ export class Renderer {
     // for exactly as long as Marker.isDrawing() is true, so this reuses the
     // full-field scan drawField() already does rather than adding a new
     // render() parameter.
-    const hasLineCells = this.drawField(field, fx !== undefined);
+    const hasLineCells = this.drawField(field, shake, fx !== undefined);
     this.drawFieldEdgeGlow();
     this.lastRibbonCurves.length = 0;
     this.lastRibbonShakeX = shake.x;
@@ -603,7 +606,10 @@ export class Renderer {
   // next frame's fill reveal, and holds back the newly claimed cells the
   // running reveal has not reached yet (they show the background, as they
   // did a frame ago).
-  private drawField(field: Field, trackCells = false): boolean {
+  //
+  // `shake` is how far the board is moved (boardShake()), as already in the
+  // transform.
+  private drawField(field: Field, shake: { x: number; y: number }, trackCells = false): boolean {
     const width = field.getWidth();
     const height = field.getHeight();
     let hasLineCells = false;
@@ -657,6 +663,10 @@ export class Renderer {
             this.ctx.shadowBlur = lineGlow;
             this.ctx.fillStyle = COLOR_LINE;
             hasLineCells = true;
+            if (this.size.enlarged) {
+              this.drawLineCell(x, y, shake);
+              continue;
+            }
             break;
           default:
             continue;
@@ -668,6 +678,25 @@ export class Renderer {
     }
     this.ctx.restore();
     return hasLineCells;
+  }
+
+  // One LINE cell on an enlarged canvas: the same pixels as the scaled fillRect
+  // above, given to the canvas as whole pixels with no scale. At a scale that is
+  // no whole number a fill with a glow takes many times longer, too long for one
+  // on each cell of a long line. The glow looks the same: a shadowBlur is in
+  // canvas pixels whatever the scale. Drawn in its turn among the other cells,
+  // as those drawn after it cover part of its glow.
+  private drawLineCell(x: number, y: number, shake: { x: number; y: number }): void {
+    const { columnPixels, rowPixels } = this;
+    const { scaleX, scaleY } = this.size;
+    // boardShake() moves the board by whole pixels; this only undoes its division.
+    const shakeX = Math.round(shake.x * scaleX);
+    const shakeY = Math.round(shake.y * scaleY);
+    const left = columnPixels[x];
+    const top = rowPixels[y];
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.fillRect(left + shakeX, top + shakeY, columnPixels[x + 1] - left, rowPixels[y + 1] - top);
+    this.ctx.setTransform(scaleX, 0, 0, scaleY, shakeX, shakeY);
   }
 
   // Draws one Wisp (src/render/wispPaint.ts). `index` is its place in the list.
@@ -874,11 +903,11 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
 // Columns and rows have a table each: on an enlarged canvas the scale across
 // and the one down differ a little (backingSize.ts), enough to be a pixel or
 // more off by the last row. One entry more than `cells`, so index `i + 1` is
-// valid for the last cell.
-function buildCellBoundaries(cells: number, scale: number): Float64Array {
-  const boundaries = new Float64Array(cells + 1);
+// valid for the last cell. `pixels[i]` is the physical pixel itself.
+function buildCellBoundaries(cells: number, scale: number): [pixels: Float64Array, boundaries: Float64Array] {
+  const pixels = new Float64Array(cells + 1);
   for (let i = 0; i <= cells; i++) {
-    boundaries[i] = Math.round(i * RENDER_SCALE * scale) / scale;
+    pixels[i] = Math.round(i * RENDER_SCALE * scale);
   }
-  return boundaries;
+  return [pixels, pixels.map((pixel) => pixel / scale)];
 }
