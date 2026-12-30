@@ -8,6 +8,8 @@
 // type check has no DOM types, and the strings keep it that way.
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, BrowserContext, Page, Route } from '@playwright/test';
+import type { LevelId } from '../../src/versus/core/levels';
+import type { MatchResult } from '../../src/versus/core/match';
 
 export const CLOCK_START = new Date('2026-11-01T03:00:00Z');
 export const TIMEZONE = 'Asia/Tokyo';
@@ -51,6 +53,8 @@ export interface PageSetup {
   soundOn: boolean;
   /** The Title screen's MODE saved (NORMAL when absent). */
   difficulty?: 'normal' | 'easy';
+  /** The saved VS CPU record by strength, as src/storage/versusRecord.ts keeps it; none when absent. */
+  versusRecord?: Partial<Record<LevelId, Record<MatchResult, number>>>;
   /** GET /api/ranking: the board's entries, or 'fail' for an error answer. */
   ranking: RankingEntry[] | 'fail';
   /** GET /api/ranking/{id}/replay's body, if any is asked for. */
@@ -98,6 +102,7 @@ function initScript(setup: PageSetup): string {
   if (setup.hintsSeen.length > 0) storage['zintori.hintsSeen'] = JSON.stringify(setup.hintsSeen);
   storage['zintori.muted'] = setup.soundOn ? 'false' : 'true';
   if (setup.difficulty !== undefined) storage['zintori.difficulty'] = setup.difficulty;
+  if (setup.versusRecord !== undefined) storage['zintori.versus.record'] = JSON.stringify({ version: 1, levels: setup.versusRecord });
   return `(() => {
     const seed = ${setup.seed};
     const real = crypto.getRandomValues.bind(crypto);
