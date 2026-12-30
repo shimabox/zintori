@@ -39,7 +39,10 @@ declare global {
   }
 }
 
-const APP_URL = 'http://localhost:4173/';
+// A fixed board, since a Wisp's light over a block below adds colors to it. In
+// a run of the game's own code with no key down, seed 54's only Wisp stays 39
+// cells or more from both blocks for 1200 ticks; its light reaches under 4.
+const APP_URL = 'http://localhost:4173/?seed=54';
 
 // Mirrors src/core/field.ts's CLAIMED_FAST = 1 (a stable numeric CellState
 // encoding, part of the exported CellState union). Hardcoded rather than
