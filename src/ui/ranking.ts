@@ -420,6 +420,8 @@ function bytesToBase64(bytes: Uint8Array): string {
  * GAME OVER/Title/StageClear screens' edge-triggered "any key" confirm.
  * Without this, keyboard use of a ranking control would also leak into the
  * game's move/draw state and fire the "any key" confirm beneath the UI.
+ * A key's release is heard there all the same (it listens for keyup on the
+ * way down): a key pressed on the page and let go here is not held on.
  */
 export function stopKeyPropagation(el: HTMLElement): void {
   el.addEventListener('keydown', (e) => e.stopPropagation());
