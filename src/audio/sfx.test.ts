@@ -768,6 +768,14 @@ const PLAY_BY_NAME: Record<SfxLogName, (s: SfxEngine) => void> = {
   'blaze-spawn': (s) => s.handleEvents(['ember-blaze-spawned']),
   'ember-line': (s) => s.handleEvents(['ember-entered-line']),
   'ember-out': (s) => s.handleEvents(['ember-despawned']),
+  'versus-start': (s) => s.playVersusCue('versus-start'),
+  'versus-go': (s) => s.playVersusCue('versus-go'),
+  'versus-cpu-claim': (s) => s.playVersusCue('versus-cpu-claim'),
+  'versus-erode': (s) => s.playVersusCue('versus-erode'),
+  'versus-eroded': (s) => s.playVersusCue('versus-eroded'),
+  'versus-stop': (s) => s.playVersusCue('versus-stop'),
+  'versus-win': (s) => s.playVersusCue('versus-win'),
+  'versus-lose': (s) => s.playVersusCue('versus-lose'),
   draw: (s) => s.playDrawSample(),
 };
 
@@ -826,6 +834,22 @@ describe('SfxEngine — the voices of every recorded sound', () => {
     }
   });
 
+  it('makes the VS CPU sounds: a blow under three rising notes for a stopped line, a rising chord for a win, a fall for a loss', () => {
+    const [hit, ...notes] = voicesOf('versus-stop').voices;
+    expect(hit).toEqual({ type: 'triangle', from: 160, to: 45 });
+    expect(notes.map((v) => v.from)).toEqual([784, 1047, 1568]);
+    expect(voicesOf('versus-win').voices.map((v) => v.from)).toEqual([523, 659, 784, 1047]);
+    // Raised by an octave: the notes, not the hit.
+    const { oscillators } = installRecordingAudioContext();
+    new SfxEngine().playVersusCue('versus-stop', 12);
+    const pitches = oscillators.map((osc) => osc.frequency.setValueAtTime.mock.calls[0]?.[0] ?? osc.frequency.value);
+    expect(pitches).toEqual([160, 1568, 2094, 3136]);
+    expect(voicesOf('versus-lose').voices[0]).toEqual({ type: 'triangle', from: 330, to: 110 });
+    expect(voicesOf('versus-cpu-claim').voices[0]).toEqual({ type: 'triangle', from: 260, to: 180 });
+    expect(voicesOf('versus-erode').voices).toEqual([{ type: 'sawtooth', from: 700, to: 120 }]);
+    expect(voicesOf('versus-eroded').voices).toEqual([{ type: 'sawtooth', from: 200, to: 70 }]);
+  });
+
   it('keeps the draw drone a waveform with overtones (it stays in the quietest tier, outside the small-speaker rule)', () => {
     for (const voice of voicesOf('draw').voices) expect(['square', 'sawtooth']).toContain(voice.type);
   });
@@ -873,6 +897,8 @@ describe('SfxEngine — muted', () => {
     sfx.playCountTick();
     sfx.playCountEnd();
     sfx.playNewRecord();
+    sfx.playVersusCue('versus-stop');
+    sfx.playVersusCue('versus-win');
     expect(oscillators).toHaveLength(0);
     expect(sfx.getLog()).toEqual([]);
   });
