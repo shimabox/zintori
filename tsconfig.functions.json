@@ -13,6 +13,6 @@
     "rootDir": ".",
     "allowJs": false
   },
-  "include": ["functions/**/*.ts", "src/config.ts", "src/core/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/core/**/*.test.ts"]
+  "include": ["functions/**/*.ts", "src/config.ts", "src/core/**/*.ts", "src/versus/core/**/*.ts"],
+  "exclude": ["node_modules", "dist", "src/core/**/*.test.ts", "src/versus/core/**/*.test.ts"]
 }
