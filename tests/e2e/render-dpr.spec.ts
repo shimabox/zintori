@@ -180,12 +180,17 @@ test.describe('a board shaken on a large screen', () => {
     const canvasWidth = await page.locator('#game-canvas').evaluate((el: HTMLCanvasElement) => el.width);
     expect(canvasWidth).toBeGreaterThan(800);
     expect(canvasWidth % 160).not.toBe(0);
-    // Every frame drawn shaken, by an amount that is no whole number of pixels either way.
+    // Every frame drawn shaken, by an amount that is no whole number of pixels either way, and
+    // without the stage title: its glow reaches the first block while it pops in at the start.
     await page.evaluate(() => {
       const fx = (window.__game__ as unknown as { fx: { getFrame: () => { shake: { x: number; y: number } } } }).fx;
       const getFrame = fx.getFrame.bind(fx);
       (window as unknown as { __shake__: { x: number; y: number } }).__shake__ = { x: 0, y: 0 };
-      fx.getFrame = () => ({ ...getFrame(), shake: (window as unknown as { __shake__: { x: number; y: number } }).__shake__ });
+      fx.getFrame = () => ({
+        ...getFrame(),
+        stageTitle: null,
+        shake: (window as unknown as { __shake__: { x: number; y: number } }).__shake__,
+      });
     });
     for (const shake of [{ x: 1.1, y: 0 }, { x: 0, y: -1.1 }, { x: -1.9, y: 1.5 }, { x: 0.4, y: -0.3 }]) {
       await page.evaluate((s) => {
