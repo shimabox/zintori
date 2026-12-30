@@ -144,10 +144,11 @@ test('GAME OVER modal shows score/stage, shares to X, and returns to Title', asy
   const popupUrl = new URL(popup.url());
   expect(popupUrl.hostname).toBe('twitter.com');
   expect(popupUrl.pathname).toBe('/intent/tweet');
+  // The link is the text's last line, not given apart: X would put it beside the hashtag.
+  expect([...popupUrl.searchParams.keys()]).toEqual(['text']);
   expect(popupUrl.searchParams.get('text')).toBe(
-    `I scored ${score.toLocaleString('en-US')} and reached stage ${stage} in ZINTORI! #ZINTORI`
+    `I scored ${score.toLocaleString('en-US')} and reached stage ${stage} in ZINTORI!\n#ZINTORI\nhttp://localhost:4173/s?id=e2e-test-id`
   );
-  expect(popupUrl.searchParams.get('url')).toBe(`http://localhost:4173/s?id=e2e-test-id`);
   await popup.close();
 
   // "BACK TO TITLE": returns to Title (same confirm path as any key/tap) and hides the modal.
