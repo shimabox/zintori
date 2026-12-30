@@ -176,6 +176,7 @@ const boxesOf = (page: Page, selector: string): Promise<Box[]> =>
   );
 
 for (const { width, height } of [
+  { width: 540, height: 320 },
   { width: 568, height: 320 },
   { width: 640, height: 360 },
   { width: 667, height: 375 },
@@ -208,7 +209,7 @@ for (const { width, height } of [
   });
 
   for (const lang of ['en', 'ja']) {
-    test(`a small field (${width}x${height}, ${lang}): RESUME and TITLE whole on the pause screen, and pressable`, async ({ browser }) => {
+    test(`a small field (${width}x${height}, ${lang}): RESUME whole on the pause screen, TITLE outside it, both pressable`, async ({ browser }) => {
       const page = await phone(browser, width, height, lang);
       await startVersus(page, { seed: 6, level: 'normal', autopilot: true });
       await page.clock.runFor(200);
@@ -222,12 +223,15 @@ for (const { width, height } of [
       expect(inside((await boxOf(page, '#game-canvas'))!, panel), 'the field hidden').toBe(true);
       expect(inside(panel, { left: 0, top: 0, right: width, bottom: height, width, height }), 'on screen').toBe(true);
       for (const other of [...(await boxesOf(page, '#touch-dpad button')), ...(await boxesOf(page, '#versus-hud b'))]) expect(overlaps(panel, other)).toBe(false);
-      for (const id of ['pause-title', 'pause-hint', 'pause-resume', 'pause-title-button']) {
+      for (const id of ['pause-title', 'pause-hint', 'pause-resume']) {
         expect(inside((await boxOf(page, `#${id}`))!, panel), id).toBe(true);
       }
-      for (const id of ['pause-resume', 'pause-title-button']) {
+      await expect(page.locator('#pause-title-button')).toBeHidden();
+      expect(overlaps((await boxOf(page, '#title-button'))!, panel)).toBe(false);
+      for (const id of ['pause-resume', 'title-button']) {
         const button = (await boxOf(page, `#${id}`))!;
-        expect(Math.min(button.width, button.height), id).toBeGreaterThanOrEqual(44);
+        // TITLE outside the panel is as tall as the sound button beside it.
+        if (id === 'pause-resume') expect(Math.min(button.width, button.height), id).toBeGreaterThanOrEqual(44);
         expect(await page.locator(`#${id}`).evaluate((el) => el.scrollWidth <= el.clientWidth), `${id}: its label whole`).toBe(true);
         for (const [x, y] of [
           [button.left + 3, button.top + 3],

@@ -7,10 +7,10 @@
 // - the question whether to go back to the Title screen, with its two buttons
 //   and nothing else.
 //
-// With two buttons the panel is larger than a field too small for them. It
-// hides the field completely — a paused run must not be studied with the clock
-// stopped — while the HUD above it stays readable, showing the time standing
-// still.
+// With two buttons, and in a match with RESUME alone too, the panel is larger
+// than a field too small for what it shows. It hides the field completely — a
+// paused run must not be studied with the clock stopped — while the HUD above
+// it stays readable, showing the time standing still.
 //
 // Over everything on the field (the hint line, the effects, the GAME OVER
 // modal and the ranking panels never share the screen with it) and under
@@ -102,6 +102,7 @@ export class PauseOverlay {
   private readonly leaveActions: HTMLDivElement;
   private view: PauseView | null = null;
   private compact: boolean | null = null;
+  private growsAlone = false;
 
   constructor(options: PauseOverlayOptions) {
     const el = document.createElement('div');
@@ -203,26 +204,36 @@ export class PauseOverlay {
   }
 
   /**
+   * Whether the panel grows past a small field with RESUME alone too (see
+   * fit()): a match's does, a run's keeps the field's size.
+   */
+  setGrowsAlone(growsAlone: boolean): void {
+    this.growsAlone = growsAlone;
+    this.fit();
+  }
+
+  /**
    * With two buttons, a small field may not hold them side by side: they take
    * less padding, then go one under the other. The panel still covers the
    * field, and grows below it (or, with no page left there, above it) by what
-   * it lacks. RESUME alone leaves the panel the field's size.
+   * it lacks. RESUME alone leaves the panel the field's size, unless it grows
+   * then too (setGrowsAlone()).
    */
   private fit(): void {
     const { el, view } = this;
-    const two = view === 'paused-with-title' || view === 'leave';
+    const grows = view === 'paused-with-title' || view === 'leave' || (view === 'paused' && this.growsAlone);
     const actions = view === 'leave' ? this.leaveActions : this.actions;
     const buttons = view === 'leave' ? this.leaveButtons : [this.resume, this.toTitle];
     el.style.top = '0';
-    el.style.bottom = two ? 'auto' : '0';
-    el.style.minHeight = two ? '100%' : '';
+    el.style.bottom = grows ? 'auto' : '0';
+    el.style.minHeight = grows ? '100%' : '';
     el.style.minWidth = '';
     const arrange = (paddingX: number, stacked: boolean) => {
       for (const button of buttons) button.style.padding = `0 ${paddingX}px`;
       actions.style.flexDirection = stacked ? 'column' : 'row';
     };
     arrange(BUTTON_PADDING_X_PX, false);
-    if (!two) return;
+    if (!grows) return;
     const tooWide = () => actions.scrollWidth > el.clientWidth - PANEL_PADDING_PX * 2;
     if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, false);
     if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, true);

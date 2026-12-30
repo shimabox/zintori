@@ -13,6 +13,8 @@ import { APP_URL, mockApi, startVersus, untilPhase, versusState } from './suppor
 const CLOCK_START = new Date('2026-01-01T00:00:00Z');
 const FRAME_MS = 16;
 const TITLE = '#title-button';
+/** The pause screen's own, where TITLE has no place. */
+const ON_PAUSE = '#pause-title-button';
 const LEAVE = '#leave-title-button';
 const STAY = '#leave-resume-button';
 /** Past the moments in which the question's buttons take no press. */
@@ -675,6 +677,16 @@ test('the phone turned while the question is open: it fits either way, and TITLE
 });
 
 test.describe('a match', () => {
+  /** The paused match's one TITLE button: `selector`'s, pressable to its corners. */
+  async function expectOneTitle(page: Page, selector: string): Promise<void> {
+    await expect(page.locator('#pause-title')).toBeVisible();
+    for (const each of [TITLE, ON_PAUSE]) await expect(page.locator(each)).toBeVisible({ visible: each === selector });
+    const box = (await boxOf(page, selector))!;
+    expect(inside(box, screenBox(page)), 'on screen').toBe(true);
+    expect(await hitAt(page, box.left + 3, box.top + 3)).toBe(selector.slice(1));
+    expect(await hitAt(page, box.right - 3, box.bottom - 3)).toBe(selector.slice(1));
+  }
+
   for (const { width, height, hasTouch } of SCREENS) {
     test(`${width}x${height}: TITLE from START! to the end only; the question goes back or plays on, and moves nothing`, async ({ browser }) => {
       const page = await openAt(browser, { viewport: { width, height }, hasTouch });
@@ -706,12 +718,13 @@ test.describe('a match', () => {
       expect((await versusState(page))!.tick).toBeGreaterThan(tick);
       await expect(page.locator('#pause-overlay')).toBeHidden();
 
-      // By the pause screen's, pressed twice, and back.
+      // While paused, pressed twice, and back.
       await page.keyboard.press('KeyP');
       await page.clock.runFor(50);
-      const onPause = (await boxOf(page, '#pause-title-button'))!;
+      await expectOneTitle(page, TITLE);
+      expect(await boxOf(page, TITLE)).toEqual(title);
       for (let i = 0; i < 2; i++) {
-        await page.mouse.click(onPause.left + onPause.width / 2, onPause.top + onPause.height / 2);
+        await page.mouse.click(title.left + title.width / 2, title.top + title.height / 2);
         await page.clock.runFor(100);
       }
       await expect(page.locator('#leave-heading')).toBeVisible();
@@ -743,8 +756,54 @@ test.describe('a match', () => {
     expect(overlaps(pause, hud)).toBe(false);
     await page.locator('#pause-button').tap();
     await page.clock.runFor(50);
-    await ask(page, '#pause-title-button');
+    await expectOneTitle(page, ON_PAUSE);
+    await ask(page, ON_PAUSE);
     await expectQuestionFits(page);
+    await page.context().close();
+  });
+
+  test('the phone turned while paused: TITLE goes to the pause screen and back, always one, and asks from either', async ({ browser }) => {
+    const page = await openAt(browser, { viewport: { width: 568, height: 300 }, hasTouch: true });
+    await startVersus(page, { seed: 6, level: 'normal', autopilot: true });
+    await page.clock.runFor(200);
+    await page.locator('#pause-button').tap();
+    await page.clock.runFor(50);
+    await expectOneTitle(page, TITLE);
+    const { tick } = (await versusState(page))!;
+    const turn = async (width: number, height: number): Promise<void> => {
+      const resized = page.evaluate(
+        () => new Promise<void>((resolve) => window.addEventListener('resize', () => resolve(), { once: true })),
+      );
+      await page.setViewportSize({ width, height });
+      await resized;
+      await page.clock.runFor(100);
+    };
+    for (const [width, height, selector] of [
+      [300, 568, ON_PAUSE],
+      [568, 300, TITLE],
+      [300, 568, ON_PAUSE],
+    ] as const) {
+      // The button that goes away has the focus.
+      await page.locator(selector === TITLE ? ON_PAUSE : TITLE).focus();
+      await turn(width, height);
+      await expectOneTitle(page, selector);
+      expect(await page.evaluate(() => document.activeElement === document.body), 'no focus left on it').toBe(true);
+      const panel = (await boxOf(page, '#pause-overlay'))!;
+      expect(inside(panel, screenBox(page)), 'on screen').toBe(true);
+      expect(inside((await boxOf(page, '#game-canvas'))!, panel), 'the field hidden').toBe(true);
+      expect(inside((await boxOf(page, '#pause-resume'))!, panel), 'RESUME').toBe(true);
+    }
+    expect((await versusState(page))!.tick).toBe(tick);
+    await ask(page, ON_PAUSE);
+    await page.locator(STAY).tap();
+    await turn(568, 300);
+    await page.locator('#pause-button').tap();
+    await page.clock.runFor(50);
+    await expectOneTitle(page, TITLE);
+    await ask(page);
+    await page.locator(LEAVE).tap();
+    await page.clock.runFor(100);
+    expect(await versusState(page)).toBeNull();
     await page.context().close();
   });
 });
