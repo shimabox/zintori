@@ -38,9 +38,10 @@ test('loads and renders the field on a canvas', async ({ page }) => {
   const canvas = page.locator('#game-canvas');
   await expect(canvas).toBeVisible();
 
-  // Internal resolution is CANVAS_WIDTH/HEIGHT * devicePixelRatio (§5.3) —
-  // just confirm it's actually been sized (not a 0x0 canvas) rather than
-  // pinning an exact pixel count that would break on a different DPR.
+  // The internal resolution follows the size on the screen and the
+  // devicePixelRatio (§5.3; tests/e2e/backing-size.spec.ts) — just confirm
+  // it's actually been sized (not a 0x0 canvas) rather than pinning an exact
+  // pixel count that would break on another screen.
   const box = await canvas.evaluate((el: HTMLCanvasElement) => ({ width: el.width, height: el.height }));
   expect(box.width).toBeGreaterThan(0);
   expect(box.height).toBeGreaterThan(0);

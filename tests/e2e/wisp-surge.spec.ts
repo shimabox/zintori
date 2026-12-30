@@ -348,20 +348,21 @@ const inside = (p: Point, r: Rect) => p.x >= r.left && p.x <= r.right && p.y >= 
  */
 const colorDistances = (page: Page, points: Point[], color: string, reach: number): Promise<number[]> =>
   page.evaluate(
-    ({ points, color, reach, canvasW }) => {
+    ({ points, color, reach, canvasW, canvasH }) => {
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / canvasW;
+      const scaleX = canvas.width / canvasW;
+      const scaleY = canvas.height / canvasH;
       const want = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-      const r = Math.max(1, Math.round(reach * scale));
+      const r = Math.max(1, Math.round(reach * scaleX));
       return points.map((p) => {
-        const data = ctx.getImageData(Math.round(p.x * scale) - r, Math.round(p.y * scale) - r, r * 2 + 1, r * 2 + 1).data;
+        const data = ctx.getImageData(Math.round(p.x * scaleX) - r, Math.round(p.y * scaleY) - r, r * 2 + 1, r * 2 + 1).data;
         let best = Number.POSITIVE_INFINITY;
         for (let i = 0; i < data.length; i += 4) best = Math.min(best, Math.hypot(data[i] - want[0], data[i + 1] - want[1], data[i + 2] - want[2]));
         return best;
       });
     },
-    { points, color, reach, canvasW: CANVAS_W }
+    { points, color, reach, canvasW: CANVAS_W, canvasH: CANVAS_H }
   );
 
 // A pixel is "in" a color within this RGB distance. Pixels are only read on

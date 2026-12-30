@@ -9,8 +9,7 @@ import { getStageConfig } from '../../src/core/stage';
 import {
   RULESET_VERSION,
   REPLAY_FORMAT_VERSION,
-  RENDER_SCALE,
-  GRID_WIDTH,
+  GRID_HEIGHT,
   TITLE_DEMO_FADE_IN_TICKS,
   TITLE_DEMO_LABEL_OPACITY,
   TITLE_DEMO_LABEL_FADE_TICKS,
@@ -584,17 +583,16 @@ const takeFadeDraws = (page: Page) =>
  */
 const topBorderGreens = (page: Page) =>
   page.evaluate(
-    ({ cellPx, gridWidth }) => {
+    ({ gridHeight }) => {
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / (cellPx * gridWidth);
-      const y = Math.floor(cellPx * 0.5 * scale);
+      const y = Math.floor((canvas.height / gridHeight) * 0.5);
       const data = ctx.getImageData(0, y, canvas.width, 1).data;
       const greens: number[] = [];
       for (let i = 1; i < data.length; i += 4) greens.push(data[i]);
       return greens;
     },
-    { cellPx: RENDER_SCALE, gridWidth: GRID_WIDTH }
+    { gridHeight: GRID_HEIGHT }
   );
 
 const median = (values: number[]): number => {
@@ -818,6 +816,76 @@ test.describe('title demo', () => {
     const along = median(darkened.map((i) => (between[i] - faded[i]) / (still[i] - faded[i])));
     expect(along).toBeGreaterThan(mid.fade - 0.1);
     expect(along).toBeLessThan(mid.fade + 0.1);
+  });
+
+  // A canvas given its pixels for a new size (src/render/backingSize.ts) is
+  // empty, and the copy laid over the demo board only fits the old one: the
+  // pixels wait for the fade's end.
+  test('resizing the window as the demo board comes in, and again during the fade, neither empties the board laid over it nor cuts the fade', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await recordFadeDraws(page);
+    await mockBoard(page, fullBoard());
+    const { release } = await mockHeldReplays(page);
+    await open(page, { countFrames: true });
+    await untilTagUp(page);
+    const size = () =>
+      page.evaluate(() => {
+        const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+        return { width: canvas.width, shown: Math.round(canvas.clientWidth * devicePixelRatio) };
+      });
+    const resize = async (width: number, height: number): Promise<void> => {
+      const before = (await size()).shown;
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => (await size()).shown).not.toBe(before);
+    };
+    const { width } = await size();
+    const still = median(await topBorderGreens(page));
+
+    // Another size on every frame, so that none has settled when the demo board comes.
+    release();
+    let frames = 0;
+    while ((await demo(page)).veil === 0) {
+      expect(frames, 'the demo board comes').toBeLessThan(60);
+      await resize(1200 + 20 * (frames % 2), 760 + 20 * (frames % 2));
+      await takeFadeDraws(page);
+      await toNextFrame(page);
+      frames++;
+    }
+    const first = await demo(page);
+    expect(first.fade).toBeGreaterThan(0.9);
+    expect((await size()).width).toBe(width);
+    // All but the last of the still board's border is there; the veiled demo board's is far darker.
+    expect(Math.abs(median(await topBorderGreens(page)) - still)).toBeLessThan(20);
+
+    let last = first;
+    let resizedAgain = false;
+    for (;;) {
+      if (!resizedAgain && last.fade < 0.75) {
+        await resize(1280, 800);
+        resizedAgain = true;
+      }
+      await toNextFrame(page);
+      const now = await demo(page);
+      const ticks = now.loopTicks - first.loopTicks;
+      const at = `${ticks} ticks into the fade`;
+      expect(now.shown, at).toBe(true);
+      expect(now.fade, at).toBeCloseTo(Math.max(0, first.fade - ticks / TITLE_DEMO_FADE_IN_TICKS), 5);
+      if (now.fade === 0) break;
+      expect((await size()).width, at).toBe(width);
+      const draws = await takeFadeDraws(page);
+      expect(draws, at).toHaveLength(1);
+      expect(draws[0], at).toBeCloseTo(now.fade, 5);
+      last = now;
+    }
+    expect(resizedAgain).toBe(true);
+
+    // The size has settled meanwhile: its pixels come with the fade's end, and the demo board on them.
+    await toNextFrame(page);
+    const after = await size();
+    expect(after.width).toBe(after.shown);
+    expect(after.width).toBeGreaterThan(width);
+    expect((await demo(page)).veil).toBeCloseTo(0.55, 5);
+    expect(median(await topBorderGreens(page))).toBeGreaterThan(50);
   });
 
   test('a run started during the fade drops it: the next frame has no veil, no still board over it, no tag', async ({ page }) => {
