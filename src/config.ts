@@ -7,6 +7,14 @@ export const RENDER_SCALE = 4;
 export const CANVAS_WIDTH = GRID_WIDTH * RENDER_SCALE; // 640
 export const CANVAS_HEIGHT = GRID_HEIGHT * RENDER_SCALE; // 480
 
+// The pixels behind that logical size (src/render/backingSize.ts). On a board
+// shown wider than CANVAS_WIDTH CSS px the canvas holds a pixel for each one of
+// the screen, up to this many across; past it the browser stretches the canvas.
+export const BOARD_MAX_BACKING_WIDTH = 2880; // canvas px, 4.5 times the logical width
+// The number changes once the board has kept its new size for this many frames
+// (about 0.2 s), so not on every frame of a window being resized.
+export const BOARD_BACKING_SETTLE_FRAMES = 10;
+
 // Game loop timing
 export const TICK_RATE = 60; // updates per second
 export const TICK_DURATION = 1 / TICK_RATE; // seconds per update
