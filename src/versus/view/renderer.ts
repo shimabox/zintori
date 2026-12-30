@@ -10,7 +10,9 @@
 // one small image drawn at a falling opacity, text comes from TextStamps,
 // most of it drawn before it is needed, and no frame uses shadowBlur besides.
 import { CANVAS_HEIGHT, CANVAS_WIDTH, COLOR_BACKGROUND, COLOR_BORDER } from '../../config';
+import { VERSUS_TICKS_PER_CELL } from '../../fx/lineBreak';
 import { getLocale, t } from '../../i18n';
+import { drawLineBreak } from '../../render/lineBreak';
 import { WispPainter } from '../../render/wispPaint';
 import type { Match } from '../core/match';
 import { BOARD_HEIGHT, BOARD_WIDTH, PlayerId, STUN_TICKS, cellAt, cellX, cellY } from '../core/rules';
@@ -21,9 +23,6 @@ import {
   NAME_TICKS,
   type PlacedLook,
   VersusFx,
-  breakPieceAge,
-  breakPieceOpacity,
-  breakRingOpacity,
   finishText,
   foreseenTexts,
   goText,
@@ -192,30 +191,22 @@ export class VersusRenderer {
 
   /** The line falls to pieces from the cell it was touched at, with a ring there. */
   private drawBreak(broken: FxBreak): void {
-    const ctx = this.ctx;
-    broken.line.forEach((cell, n) => {
-      const age = breakPieceAge(broken, n);
-      const opacity = breakPieceOpacity(age);
-      if (opacity <= 0) return;
-      ctx.globalAlpha = opacity;
-      ctx.fillStyle = age < 3 ? '#ffffff' : broken.color;
-      const size = age < 0 ? 10 : 11 * (1 - age / 50);
-      const fallen = Math.max(0, age);
-      const drift = ((cell * 7) % 5) - 2;
-      const { x, y } = cellCenter(cell);
-      ctx.fillRect(x - size / 2 + drift * fallen * 0.5, y - size / 2 + fallen * fallen * 0.05, size, size);
+    const { line, color, ringColor } = broken;
+    const ring = cellCenter(line[broken.origin]);
+    drawLineBreak(this.ctx, broken, {
+      cells: line.length,
+      ticksPerCell: VERSUS_TICKS_PER_CELL,
+      x: (n) => (cellX(line[n]) + 0.5) * CELL_UNITS,
+      y: (n) => (cellY(line[n]) + 0.5) * CELL_UNITS,
+      seed: (n) => line[n],
+      standingSize: 10,
+      looseSize: 11,
+      unit: 1,
+      color,
+      ringX: ring.x,
+      ringY: ring.y,
+      ringColor,
     });
-    const ringOpacity = breakRingOpacity(broken);
-    if (ringOpacity > 0) {
-      const { x, y } = cellCenter(broken.line[broken.origin]);
-      ctx.globalAlpha = ringOpacity;
-      ctx.strokeStyle = broken.ringColor;
-      ctx.lineWidth = 8;
-      ctx.beginPath();
-      ctx.arc(x, y, 10 + broken.age * 4, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
   }
 
   private drawPlayer(frame: VersusFrame, id: PlayerId, showName: boolean): void {

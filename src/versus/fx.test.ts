@@ -16,9 +16,6 @@ import {
   type MeasureText,
   type PlacedLook,
   VersusFx,
-  breakPieceAge,
-  breakPieceOpacity,
-  breakRingOpacity,
   eventFx,
   finishText,
   foreseenTexts,
@@ -1116,21 +1113,6 @@ describe('a breaking line', () => {
     while (isBreakShown(broken(cells, origin, age))) age++;
     return age;
   };
-
-  it('comes loose from where it was touched, each piece fading out', () => {
-    expect(breakPieceAge(broken(5, 2, 8), 2)).toBe(0);
-    expect(breakPieceAge(broken(5, 2, 8), 4)).toBeCloseTo(-1.2);
-    expect(breakPieceOpacity(-1.2)).toBe(1);
-    expect(breakPieceOpacity(17)).toBe(0.5);
-    expect(breakPieceOpacity(34)).toBe(0);
-    expect(breakPieceOpacity(60)).toBe(0);
-  });
-
-  it('has a ring that is gone before the pieces are', () => {
-    expect(breakRingOpacity({ age: 0 })).toBe(1);
-    expect(breakRingOpacity({ age: 25 })).toBeGreaterThan(0);
-    expect(breakRingOpacity({ age: 26 })).toBe(0);
-  });
 
   it('shows until its last piece has faded: a short one not for as long as it is kept', () => {
     expect(goneAt(1, 0)).toBe(42);
