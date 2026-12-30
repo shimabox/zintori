@@ -61,6 +61,7 @@ import {
   HUD_FONT,
   HUD_TEXT_COLOR,
   HUD_ACCENT_COLOR,
+  LEAVE_CONFIRM_GUARD_MS,
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
   MISS_BLINK_INTERVAL_TICKS,
@@ -661,6 +662,11 @@ let muteButton: HTMLButtonElement;
 // on from the very tick it stopped at.
 const pauseControl = new PauseControl();
 let pauseOverlay: PauseOverlay;
+// The question whether to go back to the Title screen is open, over the
+// paused run, and since when (performance.now()). Any way the run resumes
+// closes it (applyPauseToggle()).
+let leaveAsked = false;
+let leaveAskedAt = 0;
 let touchControlsUI: TouchControls;
 
 // REPLAY VIEWING isolates all live-run side effects. While
@@ -1097,7 +1103,9 @@ function init(): void {
     onResume: () => {
       if (pauseControl.requestResume()) applyPauseToggle('resumed');
     },
-    onTitle: () => versus.exit(),
+    onTitle: askToLeave,
+    onLeave: () => answerLeave('title'),
+    onStay: () => answerLeave('play'),
   });
   gameOverModal = initGameOverModal(canvasWrap, {
     onRetry: () => requestModalAction('retry'),
@@ -1518,9 +1526,29 @@ function applyPauseToggle(change: PauseToggle | null): void {
     sfx.setDrawing(false, null);
     stopBgmIfUnwanted();
   } else if (change === 'resumed') {
+    leaveAsked = false;
     lastTime = performance.now();
     accumulator = 0;
   }
+}
+
+// TITLE was pressed: the run stands still, and the question whether to go
+// back to the Title screen opens over it. Nothing where the run cannot be
+// paused, or while the question is already open.
+function askToLeave(): void {
+  if (leaveAsked) return;
+  if (pauseControl.requestPause(pauseContext())) applyPauseToggle('paused');
+  if (!pauseControl.isPaused()) return;
+  leaveAsked = true;
+  leaveAskedAt = performance.now();
+}
+
+// The question's answer. Not taken in its first moments (see
+// LEAVE_CONFIRM_GUARD_MS). Playing on resumes the run as RESUME does.
+function answerLeave(answer: 'title' | 'play'): void {
+  if (!leaveAsked || performance.now() - leaveAskedAt < LEAVE_CONFIRM_GUARD_MS) return;
+  if (answer === 'title') versus.exit();
+  else if (pauseControl.requestResume()) applyPauseToggle('resumed');
 }
 
 // The sound toggle reads the current state: SOUND: OFF while muted, SOUND: ON
@@ -2571,7 +2599,7 @@ function renderFrame(): void {
   syncCanvasPixels();
   if (viewMode === 'versus') {
     const paused = pauseControl.isPaused();
-    pauseOverlay.setShown(paused, true);
+    pauseOverlay.setView(!paused ? null : leaveAsked ? 'leave' : 'paused-with-title');
     touchControlsUI.setPauseButtonShown(paused || PauseControl.canPause(pauseContext()));
     versus.render(paused);
     updateBgm();
@@ -2588,7 +2616,7 @@ function renderFrame(): void {
   // The pause screen covers the field while paused; the touch PAUSE button
   // shows wherever the run can be paused, and while it is.
   const paused = pauseControl.isPaused();
-  pauseOverlay.setShown(paused);
+  pauseOverlay.setView(paused ? 'paused' : null);
   touchControlsUI.setPauseButtonShown(paused || PauseControl.canPause(pauseContext()));
   const graceTicks = boardGame.getGraceTicks();
   // Miss feedback (docs/plan.md §6 M5): blink the marker off every other

@@ -134,6 +134,10 @@ const JAPANESE_SENTENCES: Record<string, string | ((...args: never[]) => string)
   'howTo.pause.touch': 'PAUSE を押すと一時停止',
   'pause.hint.key': 'P か Esc キーで再開',
   'pause.hint.touch': 'RESUME を押すと再開',
+  // The one question whose buttons are translated with it.
+  'leave.heading': 'タイトルに\u200b戻りますか？',
+  'leave.title': '戻る',
+  'leave.resume': '続ける',
   'versus.goal': '先に盤面の半分を取ったら勝ち',
   'versus.rule.claim': '線で囲むと自分の陣地。1回で25%まで',
   'versus.rule.erode': '取るたびに、相手の陣地を削れる',
@@ -322,8 +326,13 @@ describe('messages', () => {
   it('has the pause and the sound toggle as designed', () => {
     expect(messages['pause.hint.key'].en).toBe('PRESS P OR ESC TO RESUME');
     expect(messages['pause.hint.touch'].en).toBe('TAP RESUME TO CONTINUE');
+    // The question before leaving, in the words the buttons already have.
+    expect(messages['leave.heading'].en).toBe('BACK TO TITLE?');
+    expect(messages['leave.title'].en).toBe(messages['pause.toTitle'].en);
+    expect(messages['leave.resume'].en).toBe(messages['pause.resume'].en);
     // The heading and the buttons stay English.
     setLocale('ja');
+    expect(t('pause.toTitle')).toBe('TITLE');
     expect(t('pause.title')).toBe('PAUSED');
     expect(t('pause.resume')).toBe('RESUME');
     expect(t('pause.button')).toBe('PAUSE');

@@ -1,9 +1,16 @@
 // The pause screen: an opaque board-sized panel over the field while the live
-// run is paused (src/pause.ts), with PAUSED, a RESUME button (and TITLE, where
-// leaving is offered; the panel is then larger than a field too small for
-// both) and how to resume. It hides the field completely — a
-// paused run must not be studied with the clock stopped — while the HUD above
-// it stays readable, showing the time standing still.
+// run is paused (src/pause.ts), in one of three views (PauseView):
+//
+// - PAUSED with a RESUME button and how to resume,
+// - the same with a TITLE button beside RESUME, where the screen has no other
+//   TITLE button to press,
+// - the question whether to go back to the Title screen, with its two buttons
+//   and nothing else.
+//
+// With two buttons the panel is larger than a field too small for them. It
+// hides the field completely — a paused run must not be studied with the clock
+// stopped — while the HUD above it stays readable, showing the time standing
+// still.
 //
 // Over everything on the field (the hint line, the effects, the GAME OVER
 // modal and the ranking panels never share the screen with it) and under
@@ -19,11 +26,16 @@ import {
   PAUSE_BUTTON_MIN_SIZE_PX,
   PAUSE_OVERLAY_HINT_FONT_COMPACT_PX,
   PAUSE_OVERLAY_HINT_FONT_PX,
+  PAUSE_OVERLAY_LEAVE_FONT_COMPACT_PX,
+  PAUSE_OVERLAY_LEAVE_FONT_PX,
   PAUSE_OVERLAY_TITLE_FONT_COMPACT_PX,
   PAUSE_OVERLAY_TITLE_FONT_PX,
 } from '../config';
 import { t } from '../i18n';
 import { applySentenceFont, markEnglishOnly } from './sentenceFont';
+
+/** What the panel shows: PAUSED and RESUME, those with TITLE, or the question whether to leave for the Title screen. */
+export type PauseView = 'paused' | 'paused-with-title' | 'leave';
 
 export interface PauseOverlayOptions {
   /** Where it is mounted: #canvas-wrap, the field's own box. */
@@ -32,8 +44,11 @@ export interface PauseOverlayOptions {
   touch: boolean;
   /** RESUME was pressed. */
   onResume: () => void;
-  /** TITLE was pressed. The button shows only when setShown() asks for it. */
-  onTitle?: () => void;
+  /** TITLE was pressed on the pause screen: asks whether to leave. */
+  onTitle: () => void;
+  /** The question's answers: leave for the Title screen, or play on. */
+  onLeave: () => void;
+  onStay: () => void;
 }
 
 const PANEL_PADDING_PX = 8;
@@ -55,6 +70,7 @@ function buildButton(id: string, label: string, onPress: () => void): HTMLButton
   button.style.padding = `0 ${BUTTON_PADDING_X_PX}px`;
   button.style.minWidth = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
   button.style.minHeight = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
+  button.style.whiteSpace = 'nowrap';
   button.style.cursor = 'pointer';
   button.style.touchAction = 'manipulation';
   button.addEventListener('click', () => {
@@ -66,6 +82,14 @@ function buildButton(id: string, label: string, onPress: () => void): HTMLButton
   return button;
 }
 
+function buildActions(buttons: HTMLButtonElement[]): HTMLDivElement {
+  const actions = document.createElement('div');
+  actions.style.display = 'flex';
+  actions.style.gap = '10px';
+  actions.append(...buttons);
+  return actions;
+}
+
 export class PauseOverlay {
   private readonly el: HTMLDivElement;
   private readonly title: HTMLDivElement;
@@ -73,8 +97,10 @@ export class PauseOverlay {
   private readonly toTitle: HTMLButtonElement;
   private readonly actions: HTMLDivElement;
   private readonly hint: HTMLDivElement;
-  private shown = false;
-  private withTitle = false;
+  private readonly leaveHeading: HTMLDivElement;
+  private readonly leaveButtons: HTMLButtonElement[];
+  private readonly leaveActions: HTMLDivElement;
+  private view: PauseView | null = null;
   private compact: boolean | null = null;
 
   constructor(options: PauseOverlayOptions) {
@@ -112,16 +138,10 @@ export class PauseOverlay {
     title.style.letterSpacing = '0.15em';
     title.style.textShadow = `0 0 10px ${HUD_ACCENT_COLOR}, 0 0 20px ${HUD_ACCENT_COLOR}`;
     markEnglishOnly(title);
-    el.appendChild(title);
 
-    const actions = document.createElement('div');
-    actions.style.display = 'flex';
-    actions.style.gap = '10px';
-    const resume = buildButton('pause-resume', t('pause.resume'), options.onResume);
-    const toTitle = buildButton('pause-title-button', t('pause.toTitle'), () => options.onTitle?.());
-    toTitle.style.display = 'none';
-    actions.append(resume, toTitle);
-    el.appendChild(actions);
+    this.resume = buildButton('pause-resume', t('pause.resume'), options.onResume);
+    this.toTitle = buildButton('pause-title-button', t('pause.toTitle'), options.onTitle);
+    this.actions = buildActions([this.resume, this.toTitle]);
 
     const hint = document.createElement('div');
     hint.id = 'pause-hint';
@@ -129,55 +149,80 @@ export class PauseOverlay {
     hint.style.opacity = '0.9';
     hint.style.maxWidth = '100%';
     applySentenceFont(hint);
-    el.appendChild(hint);
 
+    const leaveHeading = document.createElement('div');
+    leaveHeading.id = 'leave-heading';
+    leaveHeading.textContent = t('leave.heading');
+    leaveHeading.style.fontWeight = 'bold';
+    leaveHeading.style.textShadow = title.style.textShadow;
+    // On a small field it breaks between its words only.
+    leaveHeading.style.wordBreak = 'keep-all';
+    applySentenceFont(leaveHeading);
+    // Leaving is at the left: a second press in the place of the pause
+    // screen's TITLE, at the right, is on the button that plays on.
+    this.leaveButtons = [
+      buildButton('leave-title-button', t('leave.title'), options.onLeave),
+      buildButton('leave-resume-button', t('leave.resume'), options.onStay),
+    ];
+    for (const button of this.leaveButtons) applySentenceFont(button);
+    this.leaveActions = buildActions(this.leaveButtons);
+
+    el.append(title, this.actions, hint, leaveHeading, this.leaveActions);
     options.anchor.appendChild(el);
     this.el = el;
     this.title = title;
-    this.resume = resume;
-    this.toTitle = toTitle;
-    this.actions = actions;
     this.hint = hint;
+    this.leaveHeading = leaveHeading;
     this.setCompact(false);
   }
 
   /**
-   * Shows or hides the panel, with the TITLE button beside RESUME or without;
-   * a no-op unless showing changes. Hiding it takes the focus off its buttons.
+   * Shows the panel in `view`, or hides it (null); a no-op unless that
+   * changes. A button it takes away loses the focus.
    */
-  setShown(shown: boolean, withTitle = false): void {
-    if (shown === this.shown) return;
-    this.shown = shown;
-    this.withTitle = withTitle;
-    this.toTitle.style.display = withTitle ? '' : 'none';
-    this.el.style.display = shown ? 'flex' : 'none';
+  setView(view: PauseView | null): void {
+    if (view === this.view) return;
+    this.view = view;
+    const leave = view === 'leave';
+    for (const part of [this.title, this.hint]) part.style.display = leave ? 'none' : '';
+    this.leaveHeading.style.display = leave ? '' : 'none';
+    this.actions.style.display = leave ? 'none' : 'flex';
+    this.leaveActions.style.display = leave ? 'flex' : 'none';
+    this.toTitle.style.display = view === 'paused-with-title' ? '' : 'none';
+    this.el.style.display = view === null ? 'none' : 'flex';
+    if (leave) {
+      this.el.setAttribute('role', 'dialog');
+      this.el.setAttribute('aria-labelledby', this.leaveHeading.id);
+    } else {
+      this.el.removeAttribute('role');
+      this.el.removeAttribute('aria-labelledby');
+    }
     this.fit();
-    if (!shown && this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
-  }
-
-  isShown(): boolean {
-    return this.shown;
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && this.el.contains(focused) && focused.getClientRects().length === 0) focused.blur();
   }
 
   /**
-   * With both buttons, a small field may not hold them side by side: they take
+   * With two buttons, a small field may not hold them side by side: they take
    * less padding, then go one under the other. The panel still covers the
    * field, and grows below it (or, with no page left there, above it) by what
    * it lacks. RESUME alone leaves the panel the field's size.
    */
   private fit(): void {
-    const { el, actions } = this;
-    const both = this.shown && this.withTitle;
+    const { el, view } = this;
+    const two = view === 'paused-with-title' || view === 'leave';
+    const actions = view === 'leave' ? this.leaveActions : this.actions;
+    const buttons = view === 'leave' ? this.leaveButtons : [this.resume, this.toTitle];
     el.style.top = '0';
-    el.style.bottom = both ? 'auto' : '0';
-    el.style.minHeight = both ? '100%' : '';
+    el.style.bottom = two ? 'auto' : '0';
+    el.style.minHeight = two ? '100%' : '';
     el.style.minWidth = '';
     const arrange = (paddingX: number, stacked: boolean) => {
-      for (const button of [this.resume, this.toTitle]) button.style.padding = `0 ${paddingX}px`;
+      for (const button of buttons) button.style.padding = `0 ${paddingX}px`;
       actions.style.flexDirection = stacked ? 'column' : 'row';
     };
     arrange(BUTTON_PADDING_X_PX, false);
-    if (!both) return;
+    if (!two) return;
     const tooWide = () => actions.scrollWidth > el.clientWidth - PANEL_PADDING_PX * 2;
     if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, false);
     if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, true);
@@ -196,7 +241,8 @@ export class PauseOverlay {
     this.compact = compact;
     this.el.style.gap = compact ? '6px' : '14px';
     this.title.style.fontSize = `${compact ? PAUSE_OVERLAY_TITLE_FONT_COMPACT_PX : PAUSE_OVERLAY_TITLE_FONT_PX}px`;
-    for (const button of [this.resume, this.toTitle]) button.style.fontSize = compact ? '14px' : '1em';
+    for (const button of [this.resume, this.toTitle, ...this.leaveButtons]) button.style.fontSize = compact ? '14px' : '1em';
     this.hint.style.fontSize = `${compact ? PAUSE_OVERLAY_HINT_FONT_COMPACT_PX : PAUSE_OVERLAY_HINT_FONT_PX}px`;
+    this.leaveHeading.style.fontSize = `${compact ? PAUSE_OVERLAY_LEAVE_FONT_COMPACT_PX : PAUSE_OVERLAY_LEAVE_FONT_PX}px`;
   }
 }

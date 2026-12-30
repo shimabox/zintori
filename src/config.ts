@@ -1068,7 +1068,20 @@ export const PAUSE_OVERLAY_TITLE_FONT_PX = 28;
 export const PAUSE_OVERLAY_TITLE_FONT_COMPACT_PX = 16;
 export const PAUSE_OVERLAY_HINT_FONT_PX = 13;
 export const PAUSE_OVERLAY_HINT_FONT_COMPACT_PX = 11;
+// The heading of the question whether to go back to the Title screen, which
+// fits the field's width on one line from the narrowest upright phone on.
+export const PAUSE_OVERLAY_LEAVE_FONT_PX = 20;
+export const PAUSE_OVERLAY_LEAVE_FONT_COMPACT_PX = 16;
 export const PAUSE_OVERLAY_COMPACT_BELOW_PX = 200;
+// Going back to the Title screen midway asks first. A press on the question's
+// buttons does nothing for this long (ms, on the page's clock: no tick plays
+// while paused) after it opened, so the second of two quick presses on TITLE
+// answers nothing.
+export const LEAVE_CONFIRM_GUARD_MS = 300;
+// Back on the Title screen, confirms (keys, a tap on the field, the touch
+// buttons) are dropped for this many ticks, so the second of two quick
+// presses does not start a run.
+export const LEAVE_TITLE_GUARD_TICKS = 18;
 
 // Character visibility (docs/plan.md §6 M9 / §12.3): the marker and enemies
 // were all a single 1-cell dot, indistinguishable except by color and hard
