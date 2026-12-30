@@ -42,7 +42,9 @@ import { PortalHomeLink } from './ui/portalHomeLink';
 import { TitleDemo, type TitleDemoTick } from './titleDemo';
 import { TitleDemoFadeIn } from './titleDemoFade';
 import { TitleDemoLabelFade, titleDemoLabelTarget, type TitleDemoLabelTarget } from './titleDemoLabel';
+import { BackingSizeTracker, type CanvasBox } from './render/backingSize';
 import { CanvasSnapshot } from './render/canvasSnapshot';
+import { setGlowScale } from './render/glowScale';
 import { FxDirector, FxFrame } from './fx/director';
 import { missReasonKey } from './fx/missReason';
 import type { MissFeedback } from './core/feedback';
@@ -177,6 +179,8 @@ declare global {
          * the last frame drawn, while the demo board fades in (0 for none).
          */
         fade: number;
+        /** The pixels of the frame kept for that fade-in (0 once it is let go). */
+        fadeCopyPixels: number;
         /** The demo session's status and its stage's Wisp surge level, while it is shown. */
         status: string | null;
         surgeLevel: number | null;
@@ -751,6 +755,14 @@ let fieldDisplayScale = 1;
 // The field's on-screen width and height (CSS px), for the hint line's text size.
 let fieldCssWidth = CANVAS_WIDTH;
 let fieldCssHeight = CANVAS_HEIGHT;
+// How many pixels the canvas holds (src/render/backingSize.ts): the box inside
+// its border as last measured, what decides the size from frame to frame, and
+// whether another board comes on screen with the next frame, which then takes
+// its size at once. See syncCanvasPixels().
+let canvasBox: CanvasBox = { width: 0, height: 0 };
+const backingSizeTracker = new BackingSizeTracker();
+let boardSwitched = false;
+let canvasStretched = false;
 // The DEMO tag is the small one (applyTitleDemoLabelSize()), and sits in the
 // field's top-left corner rather than the bottom-left (placeTitleDemoLabel()).
 let titleDemoLabelCompact = false;
@@ -1269,6 +1281,7 @@ function init(): void {
         marker: marker ? { x: marker.x, y: marker.y } : null,
         veil: renderer.getLastVeilAlpha(),
         fade: lastTitleDemoFadeAlpha,
+        fadeCopyPixels: titleDemoFadeFrom.pixelCount(),
         status: demoSession?.getStatus() ?? null,
         surgeLevel: demoSession?.getGame().getWispSurgeLevel() ?? null,
         labelShown: titleDemoLabelShown,
@@ -1667,12 +1680,16 @@ function enterVersusMode(): void {
   hintBar.hide();
   setMuteButtonAttention(false);
   renderTitleDemoLabel();
+  // A match's frames never come to drawTitleDemoFade().
+  dropTitleDemoFade();
   discardInput();
   fitCanvasToViewport();
+  boardSwitched = true;
 }
 
 function exitVersusMode(): void {
   viewMode = 'live';
+  boardSwitched = true;
   delete document.body.dataset.gameMode;
   if (pauseControl.requestResume()) applyPauseToggle('resumed');
   stopBgmIfUnwanted();
@@ -2009,8 +2026,8 @@ function renderMultiplierFx(frame: FxFrame | null): void {
 
 // Keeps the canvas's CSS box letterboxed at the fixed 4:3 (CANVAS_WIDTH x
 // CANVAS_HEIGHT) aspect ratio inside whatever space is left in #game-root
-// once the HUD row above it is accounted for (docs/plan.md §5.3/§12.1) — the
-// canvas's internal resolution never changes here, only its on-screen size.
+// once the HUD row above it is accounted for (docs/plan.md §5.3/§12.1). Only
+// its on-screen size changes here; its pixels follow in syncCanvasPixels().
 // Re-run on resize/orientation change; #game-root's flex/grid-computed size
 // already accounts for the touch controls in either bottom or side mode,
 // without this function needing to know whether they're visible.
@@ -2040,6 +2057,7 @@ function fitCanvasToViewport(): void {
   const cssHeight = Math.max(1, Math.floor(CANVAS_HEIGHT * scale));
   canvas.style.width = `${cssWidth}px`;
   canvas.style.height = `${cssHeight}px`;
+  canvasBox = { width: canvas.clientWidth, height: canvas.clientHeight };
   fieldDisplayScale = cssWidth / CANVAS_WIDTH;
   fieldCssWidth = cssWidth;
   fieldCssHeight = cssHeight;
@@ -2503,19 +2521,46 @@ function syncHudDifficulty(): void {
 // opacity. A fade whose copy no longer fits the canvas (its pixel size
 // changed) is dropped; once the fade is over or dropped the copy is let go.
 function drawTitleDemoFade(): void {
-  const ctx = boardCtx;
-  let alpha = titleDemoFade.alpha();
-  if (alpha > 0 && (!ctx || !titleDemoFadeFrom.fits(canvas))) {
-    titleDemoFade.cancel();
-    alpha = 0;
+  const alpha = titleDemoFade.alpha();
+  if (!boardCtx || !(alpha > 0) || !titleDemoFadeFrom.fits(canvas)) {
+    dropTitleDemoFade();
+    return;
   }
-  if (ctx && alpha > 0) titleDemoFadeFrom.drawOver(ctx, alpha);
-  else titleDemoFadeFrom.clear();
+  titleDemoFadeFrom.drawOver(boardCtx, alpha);
   lastTitleDemoFadeAlpha = alpha;
+}
+
+// Ends the demo board's fade-in, if one is on, and lets its copy go.
+function dropTitleDemoFade(): void {
+  titleDemoFade.cancel();
+  titleDemoFadeFrom.clear();
+  lastTitleDemoFadeAlpha = 0;
+}
+
+// Gives the canvas the pixels for the size it is shown at. Only from the top
+// of renderFrame(): it can clear the canvas, and every screen there draws the
+// whole board after it. The devicePixelRatio is read on every frame, so a
+// window moved to another screen is noticed without a resize. While the Title
+// demo's fade-in needs the canvas as it is, the change waits for its end.
+function syncCanvasPixels(): void {
+  const { size, glowScale, stretched } = backingSizeTracker.frame({
+    box: canvasBox,
+    dpr: window.devicePixelRatio || 1,
+    now: boardSwitched,
+    hold: titleDemoFade.needsCanvas(shownTitleDemoEngine() !== null),
+  });
+  boardSwitched = false;
+  renderer.setBackingSize(size);
+  setGlowScale(glowScale);
+  if (stretched === canvasStretched) return;
+  canvasStretched = stretched;
+  // Stretched by a part of a pixel, lines keep an even width only when smoothed.
+  canvas.style.imageRendering = stretched ? 'auto' : '';
 }
 
 // Render the current game state, including the HUD and any Title/StageClear/GameOver screen.
 function renderFrame(): void {
+  syncCanvasPixels();
   if (viewMode === 'versus') {
     const paused = pauseControl.isPaused();
     pauseOverlay.setShown(paused, true);

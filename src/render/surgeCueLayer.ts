@@ -7,6 +7,7 @@
 import type { FxSurgeRing } from '../fx/director';
 import type { Point } from '../core/field';
 import { CANVAS_WIDTH, CANVAS_HEIGHT, RENDER_SCALE, WISP_SURGE_CUE_LINE_WIDTH_PX, WISP_SURGE_CUE_GLOW_BLUR } from '../config';
+import { glowBlur } from './glowScale';
 import { wispHeadColor } from './wispShape';
 
 /** One ring drawn for one frame, in logical canvas px. */
@@ -65,7 +66,7 @@ export function drawSurgeRings(ctx: CanvasRenderingContext2D, rings: readonly Su
     ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
     // All in the level's color, glow included, so it reads as the head's.
     ctx.shadowColor = ring.color;
-    ctx.shadowBlur = WISP_SURGE_CUE_GLOW_BLUR;
+    ctx.shadowBlur = glowBlur(WISP_SURGE_CUE_GLOW_BLUR);
     ctx.strokeStyle = ring.color;
     ctx.lineWidth = lineWidth;
     ctx.stroke();

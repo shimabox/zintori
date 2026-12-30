@@ -85,6 +85,7 @@ describe('CanvasSnapshot', () => {
     expect(draws[0].args).toEqual([board, 0, 0]);
     expect(draws[0].transform).toEqual([1, 0, 0, 1, 0, 0]);
     expect(snapshot.fits(board)).toBe(true);
+    expect(snapshot.pixelCount()).toBe(1280 * 960);
     expect(snapshot.fits({ width: 960, height: 1280 })).toBe(false);
   });
 
@@ -123,6 +124,7 @@ describe('CanvasSnapshot', () => {
     snapshot.capture(asImage(board));
     snapshot.clear();
     expect([made[0].width, made[0].height]).toEqual([0, 0]);
+    expect(snapshot.pixelCount()).toBe(0);
     expect(snapshot.fits(board)).toBe(false);
     snapshot.drawOver(board.ctx as unknown as CanvasRenderingContext2D, 1);
     expect(board.ctx.calls).toEqual([]);

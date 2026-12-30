@@ -16,6 +16,7 @@ import {
   FX_START_CUE_CORE_WIDTH_RATIO,
   FX_START_CUE_GLOW_BLUR,
 } from '../config';
+import { glowBlur } from './glowScale';
 
 /** The ring drawn for one frame, in logical canvas px. */
 export interface StartCueRing {
@@ -58,7 +59,7 @@ export function drawStartCue(ctx: CanvasRenderingContext2D, ring: StartCueRing, 
   ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
   // A cyan glow with a thin white core, like the effects' neon text.
   ctx.shadowColor = COLOR_FX_START_CUE;
-  ctx.shadowBlur = FX_START_CUE_GLOW_BLUR;
+  ctx.shadowBlur = glowBlur(FX_START_CUE_GLOW_BLUR);
   ctx.strokeStyle = COLOR_FX_START_CUE;
   ctx.lineWidth = lineWidth;
   ctx.stroke();

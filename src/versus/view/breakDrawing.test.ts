@@ -36,8 +36,9 @@ function recordingContext(): { ctx: CanvasRenderingContext2D; drawn: string[] } 
     },
     stroke: () => void drawn.push(`ring ${arc} ${look('strokeStyle')} width ${rounded([state.lineWidth as number])}`),
   };
+  const getTransform = (): object => ({ a: 1, d: 1 });
   const ctx = new Proxy(state, {
-    get: (_, name) => calls[name] ?? (() => {}),
+    get: (_, name) => (name === 'getTransform' ? getTransform : calls[name] ?? (() => {})),
     set: (_, name, value) => {
       state[name] = value;
       return true;

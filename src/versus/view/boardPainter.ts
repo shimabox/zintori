@@ -50,9 +50,9 @@ export class BoardPainter {
     this.sources = [];
   }
 
-  /** Brings the image up to `cells` (Match.cells). */
-  paint(cells: Uint8Array, width: number, height: number): void {
-    if (!this.isSized(width, height)) this.resize(width, height);
+  /** Brings the image up to `cells` (Match.cells). `rowPx`: canvas pixels to a logical px down the board. */
+  paint(cells: Uint8Array, width: number, height: number, rowPx = height / CANVAS_HEIGHT): void {
+    if (!this.isSized(width, height)) this.resize(width, height, rowPx);
     const { ctx, left, top, painted } = this;
     const changed = changedSpans(painted, cells);
     painted.set(cells);
@@ -106,7 +106,9 @@ export class BoardPainter {
     copy(end, to);
   }
 
-  private resize(width: number, height: number): void {
+  private resize(width: number, height: number, rowPx: number): void {
+    // First, or the images of the old size are held along with those of the new.
+    this.release();
     this.image.width = width;
     this.image.height = height;
     // The copies are of whole pixels, one to one.
@@ -114,13 +116,13 @@ export class BoardPainter {
     this.painted.fill(UNKNOWN);
     this.left = pixelEdges(BOARD_WIDTH, width);
     this.top = pixelEdges(BOARD_HEIGHT, height);
-    this.sources = [null, PLAYER_COLORS[1], PLAYER_COLORS[2]].map((territory) => this.makeSource(width, height, territory));
+    this.sources = [null, PLAYER_COLORS[1], PLAYER_COLORS[2]].map((territory) => this.makeSource(width, height, rowPx, territory));
     // A browser puts drawing off until the image is used: now, not at the first claim.
     for (const source of this.sources) this.ctx.drawImage(source, 0, 0, width, height, 0, 0, width, height);
   }
 
   /** The whole board held by one player (or empty), under the frame and its glow. */
-  private makeSource(width: number, height: number, territory: string | null): HTMLCanvasElement {
+  private makeSource(width: number, height: number, rowPx: number, territory: string | null): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -129,9 +131,9 @@ export class BoardPainter {
     ctx.fillRect(0, 0, width, height);
     // The same faint grid as in single play: a stripe every 4 logical px.
     ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
-    const logicalPx = width / CANVAS_WIDTH;
-    for (let x = 0; x < CANVAS_WIDTH; x += 4) ctx.fillRect(x * logicalPx, 0, 2 * logicalPx, height);
-    for (let y = 0; y < CANVAS_HEIGHT; y += 4) ctx.fillRect(0, y * logicalPx, width, 2 * logicalPx);
+    const columnPx = width / CANVAS_WIDTH;
+    for (let x = 0; x < CANVAS_WIDTH; x += 4) ctx.fillRect(x * columnPx, 0, 2 * columnPx, height);
+    for (let y = 0; y < CANVAS_HEIGHT; y += 4) ctx.fillRect(0, y * rowPx, width, 2 * rowPx);
     if (territory !== null) {
       const { left, top } = this;
       ctx.fillStyle = territory;

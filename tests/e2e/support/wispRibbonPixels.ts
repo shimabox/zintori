@@ -34,8 +34,13 @@
 // further along (folded back past the head after a bounce) or near another
 // Wisp are left out. The dot flickers in size, so the most read on any of
 // HEAD_DOT_FRAMES frames in a row counts.
+//
+// Every count is given as an area in logical px: the canvas pixels counted,
+// over how many of them there are to a logical px (across times down). So the
+// minimums below ask for as much of the drawing however many pixels the canvas
+// holds.
 import { expect, type Page } from '@playwright/test';
-import { COLOR_BACKGROUND, GRID_WIDTH, RENDER_SCALE } from '../../../src/config';
+import { COLOR_BACKGROUND, GRID_HEIGHT, GRID_WIDTH, RENDER_SCALE } from '../../../src/config';
 
 /** What a Wisp's ribbon body should look like. */
 export interface RibbonLook {
@@ -55,6 +60,7 @@ export interface RibbonExclusion {
   halfWidth: number;
 }
 
+/** All in logical px, whatever the canvas holds. */
 export interface RibbonPixels {
   /** Core pixels read, those in the core's color, and the white ones (within RIBBON_CORE_NEAR of #ffffff). */
   core: { pixels: number; inColor: number; white: number };
@@ -63,6 +69,7 @@ export interface RibbonPixels {
 }
 
 const CANVAS_W = GRID_WIDTH * RENDER_SCALE;
+const CANVAS_H = GRID_HEIGHT * RENDER_SCALE;
 // The head's dot (at most WISP_FLASH_RADIUS_CELLS, 0.95) with its blur's
 // widest circle (the radius plus WISP_FLASH_BLUR_CELLS, 2.2: 3.15 cells) and
 // its ring (up to WISP_RING_TO_RADIUS_CELLS, 2.2) all lie within this many
@@ -82,7 +89,7 @@ const RIBBON_OUTER_TO_CELLS = 1.3;
 const RIBBON_CORE_NEAR = 24;
 const RIBBON_LIGHT_MAX_RESIDUAL = 0.05;
 const RIBBON_LIGHT_MIN_STRENGTH = 0.2;
-// Measured at device pixel ratio 1 on every frame the specs read the body
+// Measured at one canvas pixel to a logical px on every frame the specs read the body
 // on (tests/e2e/wisp-ribbon.spec.ts, tests/e2e/wisp-surge.spec.ts): at least
 // 49 core and 39 outer pixels a Wisp; of the core, 0.42 at the least in its
 // color, always more than are white (2.2 times as many at the least); of the
@@ -115,7 +122,7 @@ const HEAD_DOT_OWN_FROM_CELLS = 1.5;
 const HEAD_DOT_OWN_CLEAR_CELLS = 1.3;
 // White: every RGB channel at least this.
 const HEAD_DOT_WHITE_MIN = 235;
-// Measured at device pixel ratio 1 over the HEAD_DOT_FRAMES frames each
+// Measured at one canvas pixel to a logical px over the HEAD_DOT_FRAMES frames each
 // spec reads the heads on: the most white pixels ahead of a head on any of
 // them is 12 at the least with the dot drawn, and 2 at the most with the dot
 // left out (the lightning's end on the head) or drawn down the ribbon, its
@@ -135,7 +142,8 @@ export const readRibbons = (page: Page, look: RibbonLook, exclude: RibbonExclusi
       const ribbons = g.getWispRibbons();
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / o.canvasW;
+      const scaleX = canvas.width / o.canvasW;
+      const scaleY = canvas.height / o.canvasH;
       const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
       const bg = rgb(o.background);
       const core = rgb(o.look.core);
@@ -193,17 +201,17 @@ export const readRibbons = (page: Page, look: RibbonLook, exclude: RibbonExclusi
         const reach = o.outerTo * S;
         const xs = pts.map((p) => p.x);
         const ys = pts.map((p) => p.y);
-        const left = Math.max(0, Math.floor((Math.min(...xs) - reach) * scale));
-        const top = Math.max(0, Math.floor((Math.min(...ys) - reach) * scale));
-        const right = Math.min(canvas.width, Math.ceil((Math.max(...xs) + reach) * scale));
-        const bottom = Math.min(canvas.height, Math.ceil((Math.max(...ys) + reach) * scale));
+        const left = Math.max(0, Math.floor((Math.min(...xs) - reach) * scaleX));
+        const top = Math.max(0, Math.floor((Math.min(...ys) - reach) * scaleY));
+        const right = Math.min(canvas.width, Math.ceil((Math.max(...xs) + reach) * scaleX));
+        const bottom = Math.min(canvas.height, Math.ceil((Math.max(...ys) + reach) * scaleY));
         if (right <= left || bottom <= top) return result;
         const data = ctx.getImageData(left, top, right - left, bottom - top).data;
         const head = pts[0];
         for (let py = top; py < bottom; py++) {
           for (let px = left; px < right; px++) {
-            const x = (px + 0.5) / scale;
-            const y = (py + 0.5) / scale;
+            const x = (px + 0.5) / scaleX;
+            const y = (py + 0.5) / scaleY;
             const own = nearest(pts, x, y);
             if (own.d > reach) continue;
             if (own.at < o.headClear * S || Math.hypot(x - head.x, y - head.y) < o.headClear * S) continue;
@@ -232,13 +240,18 @@ export const readRibbons = (page: Page, look: RibbonLook, exclude: RibbonExclusi
             }
           }
         }
-        return result;
+        const area = (count: number) => count / (scaleX * scaleY);
+        return {
+          core: { pixels: area(result.core.pixels), inColor: area(result.core.inColor), white: area(result.core.white) },
+          outer: { pixels: area(result.outer.pixels), inLight: area(result.outer.inLight), stray: result.outer.stray.map(area) },
+        };
       });
     },
     {
       look,
       exclude,
       canvasW: CANVAS_W,
+      canvasH: CANVAS_H,
       cell: RENDER_SCALE,
       background: COLOR_BACKGROUND,
       headClear: RIBBON_HEAD_CLEAR_CELLS,
@@ -253,7 +266,7 @@ export const readRibbons = (page: Page, look: RibbonLook, exclude: RibbonExclusi
   );
 
 /**
- * For every Wisp the last frame drew, in order, the white pixels within
+ * For every Wisp the last frame drew, in order, the white (logical px) within
  * HEAD_DOT_REACH_CELLS of its curve's head on the half ahead of it (the side
  * the ribbon does not run to). A ribbon with no second point far enough
  * from its head to give a direction is read over the whole disk.
@@ -264,7 +277,8 @@ const readHeadDotsFrame = (page: Page): Promise<number[]> =>
       const g = (window as unknown as { __game__: { getWispRibbons: () => Array<Array<{ x: number; y: number }>> } }).__game__;
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / o.canvasW;
+      const scaleX = canvas.width / o.canvasW;
+      const scaleY = canvas.height / o.canvasH;
       const S = o.cell;
       const ribbons = g.getWispRibbons();
       // Distance from (x, y) to the polyline.
@@ -299,17 +313,17 @@ const readHeadDotsFrame = (page: Page): Promise<number[]> =>
           run += len;
         }
         const reach = o.reach * S;
-        const left = Math.max(0, Math.floor((head.x - reach) * scale));
-        const top = Math.max(0, Math.floor((head.y - reach) * scale));
-        const right = Math.min(canvas.width, Math.ceil((head.x + reach) * scale));
-        const bottom = Math.min(canvas.height, Math.ceil((head.y + reach) * scale));
+        const left = Math.max(0, Math.floor((head.x - reach) * scaleX));
+        const top = Math.max(0, Math.floor((head.y - reach) * scaleY));
+        const right = Math.min(canvas.width, Math.ceil((head.x + reach) * scaleX));
+        const bottom = Math.min(canvas.height, Math.ceil((head.y + reach) * scaleY));
         if (right <= left || bottom <= top) return 0;
         const data = ctx.getImageData(left, top, right - left, bottom - top).data;
         let white = 0;
         for (let py = top; py < bottom; py++) {
           for (let px = left; px < right; px++) {
-            const x = (px + 0.5) / scale;
-            const y = (py + 0.5) / scale;
+            const x = (px + 0.5) / scaleX;
+            const y = (py + 0.5) / scaleY;
             const dx = x - head.x;
             const dy = y - head.y;
             if (Math.hypot(dx, dy) > reach) continue;
@@ -326,11 +340,12 @@ const readHeadDotsFrame = (page: Page): Promise<number[]> =>
             if (data[i] >= o.whiteMin && data[i + 1] >= o.whiteMin && data[i + 2] >= o.whiteMin) white++;
           }
         }
-        return white;
+        return white / (scaleX * scaleY);
       });
     },
     {
       canvasW: CANVAS_W,
+      canvasH: CANVAS_H,
       cell: RENDER_SCALE,
       reach: HEAD_DOT_REACH_CELLS,
       directionMin: HEAD_DOT_DIRECTION_MIN_CELLS,
@@ -343,7 +358,7 @@ const readHeadDotsFrame = (page: Page): Promise<number[]> =>
   );
 
 /**
- * For every Wisp drawn, in order, the most white pixels ahead of its head
+ * For every Wisp drawn, in order, the most white (logical px) ahead of its head
  * on any of the next HEAD_DOT_FRAMES frames (the page's clock run a frame
  * at a time between readings). The dot's radius flickers every
  * WISP_TIP_FLICKER_FRAMES frames; the largest it gets over this stretch is

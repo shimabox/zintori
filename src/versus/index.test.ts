@@ -40,6 +40,7 @@ class FakeElement {
     get: (_, name) => {
       if (name === 'measureText') return (text: string) => ({ width: text.length * 10 });
       if (name === 'strokeText') return () => outlines++;
+      if (name === 'getTransform') return () => ({ a: 1, d: 1 });
       return () => {};
     },
     set: () => true,

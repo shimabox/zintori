@@ -33,6 +33,7 @@ import {
   COLOR_WISP_HEAD_SURGE_2,
   COLOR_WISP_TIP,
   COLOR_WISP_TRAIL_FAST,
+  GRID_HEIGHT,
   GRID_WIDTH,
   RENDER_SCALE,
 } from '../../src/config';
@@ -75,6 +76,7 @@ const APP_URL = 'http://localhost:4173/';
 const CLOCK_START = new Date('2026-01-01T00:00:00Z');
 const FRAME_MS = 16;
 const CANVAS_W = GRID_WIDTH * RENDER_SCALE;
+const CANVAS_H = GRID_HEIGHT * RENDER_SCALE;
 // Around each head: within 3 cells of its cell's center.
 const HEAD_REACH = 3 * RENDER_SCALE;
 
@@ -119,14 +121,15 @@ async function expectHeadDots(page: Page, heads: Point[], label: string): Promis
 /** The canvas's pixels within HEAD_REACH of every head, as one string, to compare frames. */
 const headRegions = (page: Page, heads: Point[]): Promise<string> =>
   page.evaluate(
-    ({ points, reach, canvasW }) => {
+    ({ points, reach, canvasW, canvasH }) => {
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / canvasW;
-      const r = Math.max(1, Math.round(reach * scale));
-      return points.map((p) => Array.from(ctx.getImageData(Math.round(p.x * scale) - r, Math.round(p.y * scale) - r, r * 2 + 1, r * 2 + 1).data).join(',')).join('|');
+      const scaleX = canvas.width / canvasW;
+      const scaleY = canvas.height / canvasH;
+      const r = Math.max(1, Math.round(reach * scaleX));
+      return points.map((p) => Array.from(ctx.getImageData(Math.round(p.x * scaleX) - r, Math.round(p.y * scaleY) - r, r * 2 + 1, r * 2 + 1).data).join(',')).join('|');
     },
-    { points: headCenters(heads), reach: HEAD_REACH, canvasW: CANVAS_W }
+    { points: headCenters(heads), reach: HEAD_REACH, canvasW: CANVAS_W, canvasH: CANVAS_H }
   );
 
 async function saveCanvas(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -280,22 +283,23 @@ const WISP_COLOR_NEAR = 40;
  */
 const pixelsInColors = (page: Page, heads: Point[], colors: string[]): Promise<number> =>
   page.evaluate(
-    ({ points, reach, canvasW, colors, near }) => {
+    ({ points, reach, canvasW, canvasH, colors, near }) => {
       const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d')!;
-      const scale = canvas.width / canvasW;
-      const r = Math.max(1, Math.round(reach * scale));
+      const scaleX = canvas.width / canvasW;
+      const scaleY = canvas.height / canvasH;
+      const r = Math.max(1, Math.round(reach * scaleX));
       const wants = colors.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
       let count = 0;
       for (const p of points) {
-        const data = ctx.getImageData(Math.round(p.x * scale) - r, Math.round(p.y * scale) - r, r * 2 + 1, r * 2 + 1).data;
+        const data = ctx.getImageData(Math.round(p.x * scaleX) - r, Math.round(p.y * scaleY) - r, r * 2 + 1, r * 2 + 1).data;
         for (let i = 0; i < data.length; i += 4) {
           if (wants.some((w) => Math.hypot(data[i] - w[0], data[i + 1] - w[1], data[i + 2] - w[2]) <= near)) count++;
         }
       }
       return count;
     },
-    { points: headCenters(heads), reach: HEAD_REACH, canvasW: CANVAS_W, colors, near: WISP_COLOR_NEAR }
+    { points: headCenters(heads), reach: HEAD_REACH, canvasW: CANVAS_W, canvasH: CANVAS_H, colors, near: WISP_COLOR_NEAR }
   );
 
 // The live Title screen's still board (no Title demo, here a `?seed=` page,

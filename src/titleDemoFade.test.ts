@@ -85,6 +85,27 @@ describe('TitleDemoFadeIn', () => {
     expect(fade.alpha()).toBe(1);
   });
 
+  it('needs the canvas as it is on the frame it starts on and until it ends', () => {
+    const fade = new TitleDemoFadeIn(3);
+    // Before any frame there is none to copy.
+    expect(fade.needsCanvas(true)).toBe(false);
+    fade.frame(false);
+    expect(fade.needsCanvas(false)).toBe(false);
+    expect(fade.needsCanvas(true)).toBe(true);
+    fade.frame(true);
+    for (let i = 0; i < 3; i++) {
+      expect(fade.needsCanvas(true)).toBe(true);
+      // The board went away: the fade is dropped on this frame.
+      expect(fade.needsCanvas(false)).toBe(false);
+      fade.tick();
+    }
+    expect(fade.needsCanvas(true)).toBe(false);
+    // With no fade at all, there is nothing to wait for.
+    const none = new TitleDemoFadeIn(0);
+    none.frame(false);
+    expect(none.needsCanvas(true)).toBe(false);
+  });
+
   it('cancel() drops it', () => {
     const fade = new TitleDemoFadeIn(N);
     fade.frame(false);
