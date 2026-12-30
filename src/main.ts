@@ -132,6 +132,9 @@ import { sfxLevels } from './audio/sfxLevels';
 import type { DebugPanelHandle, SoundTestId } from './debug/panel';
 import { BgmPlayer, type BgmState, type BgmUpdate } from './audio/bgm';
 import { bgmTrackForStage } from './audio/bgmScore';
+import { formatTicks } from './formatTicks';
+import { createVersusMode, type VersusMode } from './versus';
+import { parseVersusLinkLevel } from './versus/share';
 
 // Debug hook (docs/plan.md §7.2: "window.__game__...を公開しておくとE2Eが
 // 安定する"). Populated once init() runs; only ever read by tests/devtools —
@@ -665,8 +668,11 @@ let touchControlsUI: TouchControls;
 // renderFrame() simply reads whichever of the two is currently active,
 // since both are the same GameSession class with an identical rendering
 // -relevant API.
-type ViewMode = 'live' | 'replay';
+// 'versus' is a match against the CPU (src/versus/), which takes over the tick,
+// the frame and the HUD while the live run waits on Title.
+type ViewMode = 'live' | 'replay' | 'versus';
 let viewMode: ViewMode = 'live';
+let versus: VersusMode;
 let replayEngine: ReplayEngine | null = null;
 let replayAutoAdvance = true;
 // Test-visibility only (see the onReplayAutoAdvanceChange wiring in init()):
@@ -938,21 +944,6 @@ function generateNormalRunSeed(): number {
   return buf[0];
 }
 
-// SEEDED RUNS helpers.
-
-/**
- * Formats a tick count as `M:SS.D` (minutes:seconds.deciseconds) — no
- * wall-clock time involved, per core/session.ts's tick timer: 60 ticks =
- * 1s at config.ts's TICK_RATE.
- */
-function formatTicks(ticks: number): string {
-  const totalDeciseconds = Math.floor((Math.max(0, ticks) / TICK_RATE) * 10);
-  const minutes = Math.floor(totalDeciseconds / 600);
-  const seconds = Math.floor((totalDeciseconds % 600) / 10);
-  const deciseconds = totalDeciseconds % 10;
-  return `${minutes}:${String(seconds).padStart(2, '0')}.${deciseconds}`;
-}
-
 // Initialize game. init() runs exactly once on page load. All registered
 // event listeners and input controllers (TouchControls, KeyboardInput) live
 // for the page's lifetime and are intentionally not disposed — this is not
@@ -1016,7 +1007,9 @@ function init(): void {
   window.addEventListener('keydown', (event) => {
     applyPauseToggle(pauseControl.keyDown(event.code, event.repeat, pauseContext()));
   });
-  window.addEventListener('keyup', (event) => pauseControl.keyUp(event.code));
+  // A release is heard before a panel it happens over can stop it, as in
+  // KeyboardInput: the pause key let go there pauses at its next press.
+  window.addEventListener('keyup', (event) => pauseControl.keyUp(event.code), { capture: true });
   window.addEventListener('blur', () => pauseControl.releaseKeys());
   // A key pressed while HOW TO PLAY is open is not counted until it is
   // released (src/ui/howToPlay.ts), so holding the key that closed it does
@@ -1026,6 +1019,7 @@ function init(): void {
     window,
     (event) =>
       (howToPlay?.keepsKeyDown(event) ?? false) ||
+      (versus?.keepsKeyDown(event) ?? false) ||
       pauseControl.consumesKey((event as KeyboardEvent).code, pauseContext())
   );
   // Touch controls dispatch synthetic KeyboardEvents on `window` (their
@@ -1091,6 +1085,7 @@ function init(): void {
     onResume: () => {
       if (pauseControl.requestResume()) applyPauseToggle('resumed');
     },
+    onTitle: () => versus.exit(),
   });
   gameOverModal = initGameOverModal(canvasWrap, {
     onRetry: () => requestModalAction('retry'),
@@ -1126,7 +1121,10 @@ function init(): void {
     // The panel opens over the GAME OVER result once it has been read.
     isSubmissionOfferDue: () => gameOverResult.isSubmissionOfferDue(),
     // One panel at a time over the Title screen.
-    onListOpen: () => howToPlay.close(),
+    onListOpen: () => {
+      howToPlay.close();
+      versus.closeSelect();
+    },
     // While the list is open, the Title menu's buttons take no mouse or touch press.
     onListShownChange: (shown) => titleMenu?.setPointerBlocked(shown),
   });
@@ -1147,12 +1145,16 @@ function init(): void {
       };
     },
     getAvoidRects: titleMenuAvoidRects,
+    setUnclipped: (unclipped) => (gameRoot.style.overflow = unclipped ? 'visible' : 'hidden'),
   });
   rankingUI.mountTitleButton(titleMenu.getElement());
   howToPlay = new HowToPlayUI({
     parent: titleMenu.getElement(),
     touch: touchDevice,
-    onOpen: () => rankingUI.hideList(),
+    onOpen: () => {
+      rankingUI.hideList();
+      versus.closeSelect();
+    },
     resetHints: resetSeenHints,
     startRun: () => {
       // A press of a button on the panel, a user gesture: the sound may
@@ -1202,6 +1204,27 @@ function init(): void {
   const music = new BgmPlayer(() => sfx.getAudioGraph());
   music.setEnabled(true);
   bgm = music;
+  versus = createVersusMode({
+    canvas,
+    anchor: canvasWrap,
+    hudLine: hudLine1,
+    hintBar,
+    soundButton: () => muteButton,
+    sfx,
+    touch: touchDevice,
+    nextSeed: () => explicitSeedParam ?? generateNormalRunSeed(),
+    // Such a link opens the main site, never the portal build.
+    linkedLevel: PORTAL_BUILD ? null : parseVersusLinkLevel(new URLSearchParams(window.location.search).get('vs')),
+    isReducedMotion: () => reducedMotion,
+    onSelectOpen: () => {
+      rankingUI.hideList();
+      howToPlay.close();
+    },
+    onEnter: enterVersusMode,
+    onExit: exitVersusMode,
+    onMusicStart: (track) => music.restart(track),
+  });
+  titleMenu.setPrimaryButton(versus.getButton());
   muteButton = getMuteButtonElement(hudRow, toggleMute);
   updateMuteButtonLabel();
   // Mobile autoplay restrictions (docs/plan.md §3.8): AudioContext can only
@@ -1467,6 +1490,7 @@ function toggleMute(): void {
 // What decides whether the live run may be paused now (src/pause.ts): live
 // play only — never Title (or its demo), STAGE CLEAR, GAME OVER or a replay.
 function pauseContext(): PauseContext {
+  if (viewMode === 'versus') return { live: true, status: versus.isPlaying() ? 'playing' : 'title' };
   return { live: viewMode === 'live' && replayEngine === null, status: session.getStatus() };
 }
 
@@ -1560,7 +1584,7 @@ function currentRetryHold(): RetryHold {
 
 /** What decides the board on screen now (src/replayView.ts's BoardSources). */
 function boardSources(): BoardSources {
-  return { viewMode, live: session, replay: replayEngine, titleDemo };
+  return { viewMode: viewMode === 'versus' ? 'live' : viewMode, live: session, replay: replayEngine, titleDemo };
 }
 
 /** The GameSession the render/HUD layer should currently read from — the live `session`, or (while viewing a replay) `replayEngine`'s own session. */
@@ -1618,6 +1642,51 @@ function exitReplayMode(): void {
   lastHudKey = '';
   lastGaugeKey = '';
   lastScreenText = null;
+}
+
+// Forgets every key and finger still down, for a screen that must not act on
+// the presses of the one before it. The touch controls first: the key-ups they
+// send are then done with, and a finger put down afresh counts at once.
+function discardInput(): void {
+  touchControlsUI.discardPressed();
+  keyboard.discardPressed();
+}
+
+// VERSUS mode switches (src/versus/). Entering again from a match is a new
+// match: everything here is done over, to no effect.
+function enterVersusMode(): void {
+  viewMode = 'versus';
+  document.body.dataset.gameMode = 'versus';
+  titleStartRequested = false;
+  titleMenu.setHidden(true);
+  // On a small field the HUD line and the pause screen reach out of it.
+  gameRoot.style.overflow = 'visible';
+  hudGauge.style.display = 'none';
+  hudLine1.style.color = '';
+  screen.textContent = '';
+  hintBar.hide();
+  setMuteButtonAttention(false);
+  renderTitleDemoLabel();
+  discardInput();
+  fitCanvasToViewport();
+}
+
+function exitVersusMode(): void {
+  viewMode = 'live';
+  delete document.body.dataset.gameMode;
+  if (pauseControl.requestResume()) applyPauseToggle('resumed');
+  stopBgmIfUnwanted();
+  // The keys and taps of the match do not start a run.
+  discardInput();
+  titleMenu.setHidden(false);
+  gameRoot.style.overflow = 'hidden';
+  hudGauge.style.display = 'block';
+  renderer.resetBoard();
+  lastHudKey = '';
+  lastGaugeKey = '';
+  lastScreenText = null;
+  updateHud();
+  fitCanvasToViewport();
 }
 
 // The scale factor fitCanvasToViewport() would apply to CANVAS_WIDTH x
@@ -1754,7 +1823,7 @@ function wouldSingleLineFit(): boolean {
 // hudRow's height already accounts for it by the time fitCanvasToViewport()
 // measures hudRow.offsetHeight right after this call.
 function updateHudMode(): void {
-  const twoLine = !wouldSingleLineFit();
+  const twoLine = viewMode !== 'versus' && !wouldSingleLineFit();
   if (twoLine === hudTwoLineMode) return;
 
   hudTwoLineMode = twoLine;
@@ -1770,6 +1839,7 @@ function updateHudMode(): void {
 // frame, but usually a no-op) and updateHudMode() (once, right after a mode
 // flip, to force a rewrite via the invalidated cache).
 function updateHud(): void {
+  if (viewMode === 'versus') return;
   const activeSession = currentSession();
   const game = activeSession.getGame();
   const occupancyPercent = floorPercent(game.getOccupancy());
@@ -1989,7 +2059,14 @@ function fitCanvasToViewport(): void {
 
   // Keep the HUD row exactly as wide as the canvas's on-screen box
   // (docs/plan.md §12.1: "HUDはフィールドと同じ幅・真上に配置").
-  hudRow.style.width = `${cssWidth}px`;
+  // A match's one line may need more than a small field's width: its row then
+  // reaches past the field, to both sides in a bottom layout and only to the
+  // right, away from the d-pad, in a side one.
+  const matchHudWidth = viewMode === 'versus' ? Math.ceil(versus.getHudWidth()) + measureNonHudRowWidth() : 0;
+  const side = document.body.dataset.touchLayout === 'side';
+  const hudRowWidth = Math.max(cssWidth, side ? matchHudWidth : Math.min(matchHudWidth, gameRoot.clientWidth));
+  hudRow.style.width = `${hudRowWidth}px`;
+  hudRow.style.marginLeft = side ? `${hudRowWidth - cssWidth}px` : '';
   // The Title menu is placed last, against the field and the page as they now are.
   titleMenu?.layout();
 }
@@ -1997,7 +2074,8 @@ function fitCanvasToViewport(): void {
 // Update logic (fixed timestep)
 function update(): void {
   loopTicks++;
-  if (viewMode !== 'replay') updateLive();
+  if (viewMode === 'versus') versus.tick(() => keyboard.getInput());
+  else if (viewMode !== 'replay') updateLive();
   else updateReplay();
   stepTitleDemo();
   // The demo board's fade-in and the DEMO tag's fade count game ticks (see `titleDemo`).
@@ -2134,10 +2212,12 @@ function updateLive(): void {
   // GAME OVER tick until the run leaves it (see `modalAction`).
   if (statusBeforeThisTick !== 'gameover') modalAction = null;
   let input = modalAction !== null && !polled.confirm ? { ...polled, confirm: true } : polled;
-  // While HOW TO PLAY is open and for a few ticks after it closes, a confirm
+  // While HOW TO PLAY or the versus level select is open and for a few ticks
+  // after it closes, a confirm
   // is dropped (not kept for later), so the key or tap that closed it does
   // not also start a run. Counted every tick.
-  if (howToPlay.dropsConfirm() && input.confirm) input = { ...input, confirm: false };
+  const panelsDropConfirm = [howToPlay.dropsConfirm(), versus.dropsConfirm()].includes(true);
+  if (panelsDropConfirm && input.confirm) input = { ...input, confirm: false };
   // PLAY WITH HINTS: a confirm on the Title screen, as if pressed there.
   if (titleStartRequested) {
     titleStartRequested = false;
@@ -2436,6 +2516,14 @@ function drawTitleDemoFade(): void {
 
 // Render the current game state, including the HUD and any Title/StageClear/GameOver screen.
 function renderFrame(): void {
+  if (viewMode === 'versus') {
+    const paused = pauseControl.isPaused();
+    pauseOverlay.setShown(paused, true);
+    touchControlsUI.setPauseButtonShown(paused || PauseControl.canPause(pauseContext()));
+    versus.render(paused);
+    updateBgm();
+    return;
+  }
   syncHudDifficulty();
   const activeSession = currentSession();
   const game = activeSession.getGame();
@@ -2520,6 +2608,7 @@ function renderFrame(): void {
   // HOW TO PLAY is offered exactly where RANKING is: the live Title screen.
   const liveTitle = viewMode === 'live' && replayEngine === null && status === 'title';
   howToPlay.syncAvailability(liveTitle);
+  versus.syncAvailability(liveTitle);
   // So is the MODE toggle — and like them it stays up under an open panel.
   // The Title menu holding the three is shown and placed once the title
   // text has been written below (titleMenu.sync()).
@@ -2708,6 +2797,16 @@ function stopBgmIfUnwanted(): void {
 }
 
 function bgmUpdate(): BgmUpdate {
+  if (viewMode === 'versus') {
+    const music = versus.getMusic();
+    return {
+      want: music !== null && !pauseControl.isPaused() && !sfx.isMuted(),
+      visible: document.visibilityState !== 'hidden',
+      remainingSec: music?.remainingSec ?? 0,
+      track: music?.track ?? bgmTrackForStage(1),
+      fadeSec: BGM_FADE_SEC,
+    };
+  }
   const liveStatus = session.getStatus();
   const live = viewMode === 'live' && replayEngine === null;
   return {

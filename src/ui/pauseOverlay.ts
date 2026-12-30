@@ -1,8 +1,9 @@
 // The pause screen: an opaque board-sized panel over the field while the live
-// run is paused (src/pause.ts), with PAUSED, a RESUME button and how to
-// resume. It hides the field completely — a paused run must not be studied
-// with the clock stopped — while the HUD above it stays readable, showing
-// the time standing still.
+// run is paused (src/pause.ts), with PAUSED, a RESUME button (and TITLE, where
+// leaving is offered; the panel is then larger than a field too small for
+// both) and how to resume. It hides the field completely — a
+// paused run must not be studied with the clock stopped — while the HUD above
+// it stays readable, showing the time standing still.
 //
 // Over everything on the field (the hint line, the effects, the GAME OVER
 // modal and the ranking panels never share the screen with it) and under
@@ -31,14 +32,49 @@ export interface PauseOverlayOptions {
   touch: boolean;
   /** RESUME was pressed. */
   onResume: () => void;
+  /** TITLE was pressed. The button shows only when setShown() asks for it. */
+  onTitle?: () => void;
+}
+
+const PANEL_PADDING_PX = 8;
+/** At the sides of a button's label, and where two buttons leave less room for it. */
+const BUTTON_PADDING_X_PX = 20;
+const BUTTON_PADDING_X_NARROW_PX = 12;
+
+function buildButton(id: string, label: string, onPress: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.id = id;
+  button.type = 'button';
+  button.textContent = label;
+  button.style.font = HUD_FONT;
+  button.style.fontSize = '1em';
+  button.style.color = HUD_ACCENT_COLOR;
+  button.style.background = 'rgba(10, 14, 39, 0.7)';
+  button.style.border = `1px solid ${HUD_ACCENT_COLOR}`;
+  button.style.borderRadius = '4px';
+  button.style.padding = `0 ${BUTTON_PADDING_X_PX}px`;
+  button.style.minWidth = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
+  button.style.minHeight = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
+  button.style.cursor = 'pointer';
+  button.style.touchAction = 'manipulation';
+  button.addEventListener('click', () => {
+    // The focus goes back to the page, so the next keys reach the game.
+    button.blur();
+    onPress();
+  });
+  markEnglishOnly(button);
+  return button;
 }
 
 export class PauseOverlay {
   private readonly el: HTMLDivElement;
   private readonly title: HTMLDivElement;
   private readonly resume: HTMLButtonElement;
+  private readonly toTitle: HTMLButtonElement;
+  private readonly actions: HTMLDivElement;
   private readonly hint: HTMLDivElement;
   private shown = false;
+  private withTitle = false;
   private compact: boolean | null = null;
 
   constructor(options: PauseOverlayOptions) {
@@ -51,7 +87,7 @@ export class PauseOverlay {
     el.style.alignItems = 'center';
     el.style.justifyContent = 'center';
     el.style.boxSizing = 'border-box';
-    el.style.padding = '8px';
+    el.style.padding = `${PANEL_PADDING_PX}px`;
     el.style.overflow = 'hidden';
     el.style.background = COLOR_BACKGROUND;
     el.style.opacity = '1';
@@ -78,28 +114,14 @@ export class PauseOverlay {
     markEnglishOnly(title);
     el.appendChild(title);
 
-    const resume = document.createElement('button');
-    resume.id = 'pause-resume';
-    resume.type = 'button';
-    resume.textContent = t('pause.resume');
-    resume.style.font = HUD_FONT;
-    resume.style.fontSize = '1em';
-    resume.style.color = HUD_ACCENT_COLOR;
-    resume.style.background = 'rgba(10, 14, 39, 0.7)';
-    resume.style.border = `1px solid ${HUD_ACCENT_COLOR}`;
-    resume.style.borderRadius = '4px';
-    resume.style.padding = '0 20px';
-    resume.style.minWidth = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
-    resume.style.minHeight = `${PAUSE_BUTTON_MIN_SIZE_PX}px`;
-    resume.style.cursor = 'pointer';
-    resume.style.touchAction = 'manipulation';
-    resume.addEventListener('click', (event) => {
-      // The focus goes back to the page, so the next keys reach the game.
-      (event.currentTarget as HTMLButtonElement).blur();
-      options.onResume();
-    });
-    markEnglishOnly(resume);
-    el.appendChild(resume);
+    const actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '10px';
+    const resume = buildButton('pause-resume', t('pause.resume'), options.onResume);
+    const toTitle = buildButton('pause-title-button', t('pause.toTitle'), () => options.onTitle?.());
+    toTitle.style.display = 'none';
+    actions.append(resume, toTitle);
+    el.appendChild(actions);
 
     const hint = document.createElement('div');
     hint.id = 'pause-hint';
@@ -113,15 +135,23 @@ export class PauseOverlay {
     this.el = el;
     this.title = title;
     this.resume = resume;
+    this.toTitle = toTitle;
+    this.actions = actions;
     this.hint = hint;
     this.setCompact(false);
   }
 
-  /** Shows or hides the panel; a no-op unless that changes. Hiding it takes the focus off RESUME. */
-  setShown(shown: boolean): void {
+  /**
+   * Shows or hides the panel, with the TITLE button beside RESUME or without;
+   * a no-op unless showing changes. Hiding it takes the focus off its buttons.
+   */
+  setShown(shown: boolean, withTitle = false): void {
     if (shown === this.shown) return;
     this.shown = shown;
+    this.withTitle = withTitle;
+    this.toTitle.style.display = withTitle ? '' : 'none';
     this.el.style.display = shown ? 'flex' : 'none';
+    this.fit();
     if (!shown && this.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   }
 
@@ -129,13 +159,44 @@ export class PauseOverlay {
     return this.shown;
   }
 
-  /** Smaller text and room on a small field, so everything stays on the panel. */
+  /**
+   * With both buttons, a small field may not hold them side by side: they take
+   * less padding, then go one under the other. The panel still covers the
+   * field, and grows below it (or, with no page left there, above it) by what
+   * it lacks. RESUME alone leaves the panel the field's size.
+   */
+  private fit(): void {
+    const { el, actions } = this;
+    const both = this.shown && this.withTitle;
+    el.style.top = '0';
+    el.style.bottom = both ? 'auto' : '0';
+    el.style.minHeight = both ? '100%' : '';
+    el.style.minWidth = '';
+    const arrange = (paddingX: number, stacked: boolean) => {
+      for (const button of [this.resume, this.toTitle]) button.style.padding = `0 ${paddingX}px`;
+      actions.style.flexDirection = stacked ? 'column' : 'row';
+    };
+    arrange(BUTTON_PADDING_X_PX, false);
+    if (!both) return;
+    const tooWide = () => actions.scrollWidth > el.clientWidth - PANEL_PADDING_PX * 2;
+    if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, false);
+    if (tooWide()) arrange(BUTTON_PADDING_X_NARROW_PX, true);
+    el.style.minWidth = 'min-content';
+    const past = el.getBoundingClientRect().bottom - window.innerHeight;
+    if (past > 0) el.style.top = `${-Math.ceil(past)}px`;
+  }
+
+  /** Smaller text and room on a small field, so everything stays on the panel. Called whenever the field is resized. */
   setCompact(compact: boolean): void {
-    if (compact === this.compact) return;
+    if (compact !== this.compact) this.applyCompact(compact);
+    this.fit();
+  }
+
+  private applyCompact(compact: boolean): void {
     this.compact = compact;
     this.el.style.gap = compact ? '6px' : '14px';
     this.title.style.fontSize = `${compact ? PAUSE_OVERLAY_TITLE_FONT_COMPACT_PX : PAUSE_OVERLAY_TITLE_FONT_PX}px`;
-    this.resume.style.fontSize = compact ? '14px' : '1em';
+    for (const button of [this.resume, this.toTitle]) button.style.fontSize = compact ? '14px' : '1em';
     this.hint.style.fontSize = `${compact ? PAUSE_OVERLAY_HINT_FONT_COMPACT_PX : PAUSE_OVERLAY_HINT_FONT_PX}px`;
   }
 }
