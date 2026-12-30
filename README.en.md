@@ -52,8 +52,9 @@ The on-screen instructions appear in Japanese when your browser's first language
 | Fast line (single player) | Hold `X` or `Space` while moving |
 | Slow line (single player, double points) | Hold `Shift` or `Z` while moving |
 | Pause / resume | `P` / `Esc` |
+| Back to the title midway | The `TITLE` button at the top right (asks first) |
 
-On a phone, use the on-screen D-pad with the `FAST` and `SLOW` buttons (single player only), and the `PAUSE` button to pause.
+On a phone, use the on-screen D-pad with the `FAST` and `SLOW` buttons (single player only), and the `PAUSE` button to pause. On a narrow screen, the `TITLE` button is on the pause screen.
 
 If the letter keys do nothing, a browser extension such as Vimium or an input method (IME) may be capturing them.
 
