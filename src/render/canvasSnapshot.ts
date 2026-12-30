@@ -40,6 +40,11 @@ export class CanvasSnapshot<C extends SnapshotCanvas & CanvasImageSource = HTMLC
     return this.copy !== null && this.copy.width > 0 && this.copy.width === target.width && this.copy.height === target.height;
   }
 
+  /** How many pixels the copy holds (0 with none), for tests. */
+  pixelCount(): number {
+    return this.copy ? this.copy.width * this.copy.height : 0;
+  }
+
   /**
    * Lays the copy over `ctx`'s canvas at `alpha`, pixel for pixel. Leaves
    * `ctx`'s state (transform, opacity, compositing) as it found it.

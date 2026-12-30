@@ -47,6 +47,15 @@ export class TitleDemoFadeIn {
     return starts;
   }
 
+  /**
+   * Whether the next frame, showing the demo board or not, needs the canvas
+   * left as it is: the fade starts on it, with the frame before it still to be
+   * copied, or is on, with a copy that only fits a canvas of the same size.
+   */
+  needsCanvas(shown: boolean): boolean {
+    return shown && this.fadeTicks > 0 && (this.ticks !== null || this.lastShown === false);
+  }
+
   /** Drops the fade (the copy could not be made or no longer fits the canvas). */
   cancel(): void {
     this.ticks = null;

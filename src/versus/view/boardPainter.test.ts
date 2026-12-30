@@ -167,6 +167,30 @@ describe('BoardPainter', () => {
     expect(canvases.every(({ pixels }) => pixels.length === 0)).toBe(true);
   });
 
+  it('holds no image of the old size while it makes those of the new, and shows the whole board after each change', () => {
+    const steps = [SMALL, LARGE, SMALL, LARGE].map((size, i) => ({ size, cells: boards[i + 4], whole: afresh(boards[i + 4], size) }));
+    const canvases: FakeCanvas[] = [];
+    const held = (): number => canvases.reduce((sum, { pixels }) => sum + pixels.length, 0);
+    let most = 0;
+    vi.stubGlobal('document', {
+      createElement: () => {
+        most = Math.max(most, held());
+        canvases.push(new FakeCanvas());
+        return canvases[canvases.length - 1];
+      },
+    });
+    const painter = new BoardPainter();
+    for (const { size, cells, whole } of steps) {
+      most = 0;
+      painter.paint(cells, ...size);
+      // The board and the three it copies from; one fewer when the last of them is begun.
+      const pixels = size[0] * size[1];
+      expect(held()).toBe(4 * pixels);
+      expect(most).toBe(3 * pixels);
+      expect(same(canvasOf(painter).pixels, whole)).toBe(true);
+    }
+  });
+
   it('keeps the frame\'s glow on territory, all of it', () => {
     const cells = EMPTY_BOARD.map((cell) => (cell === EMPTY ? 1 : cell));
     const painter = new BoardPainter();

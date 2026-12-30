@@ -18,6 +18,7 @@ import {
 import { advanceUntil, loseAllLivesToIgniter } from './support/fakeClock';
 import { installFakeAudio } from './support/fakeAudio';
 import { expectFieldFitsGameRoot } from './support/fieldLayout';
+import { startVersus, untilPhase, versusState } from './support/versus';
 
 const APP_URL = 'http://localhost:4173/';
 const CLOCK_START = new Date('2026-01-01T00:00:00Z');
@@ -35,6 +36,8 @@ interface DemoProbe {
   veil: number;
   /** The opacity the frame before the demo board was laid over it at on the last frame (0 for none). */
   fade: number;
+  /** The pixels of the frame kept for that (0 once it is let go). */
+  fadeCopyPixels: number;
   status: string | null;
   surgeLevel: number | null;
   labelShown: boolean;
@@ -847,6 +850,48 @@ test.describe('title demo', () => {
     await page.clock.runFor(500);
     expect((await demo(page)).fade).toBe(0);
     expect(await takeFadeDraws(page)).toEqual([]);
+  });
+
+  test('a match against the CPU started during the fade lets the kept frame go at once, and the demo board fades in again after it', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await recordFadeDraws(page);
+    await mockBoard(page, fullBoard());
+    const { release } = await mockHeldReplays(page);
+    await open(page, { countFrames: true });
+    await untilTagUp(page);
+    // The level select already open, so that only START is left to press.
+    await page.locator('#versus-button').click();
+    await page.clock.runFor(200);
+    release();
+    expectFadeStarting(await firstDemoFrame(page), 'up');
+    await page.clock.runFor(8 * FRAME_MS);
+    const during = await demo(page);
+    expect(during.fade).toBeGreaterThan(0);
+    const canvasPixels = await page.locator('#game-canvas').evaluate((el) => (el as HTMLCanvasElement).width * (el as HTMLCanvasElement).height);
+    expect(during.fadeCopyPixels).toBe(canvasPixels);
+
+    await takeFadeDraws(page);
+    await page.locator('#versus-start').click();
+    // Before the match draws a frame, and still so while it is on.
+    expect(await demo(page)).toMatchObject({ fade: 0, fadeCopyPixels: 0 });
+    await page.clock.runFor(500);
+    expect(await versusState(page)).toMatchObject({ phase: 'ready' });
+    expect(await demo(page)).toMatchObject({ shown: false, fade: 0, fadeCopyPixels: 0 });
+    expect(await takeFadeDraws(page)).toEqual([]);
+
+    // Back on Title from a short match, the demo board fades in as after a run.
+    await startVersus(page, { level: 'normal', seed: 33, autopilot: true, ticks: 60 });
+    await untilPhase(page, 'result', 20_000);
+    await page.locator('#versus-title').click();
+    // The first frame on Title has the still board; the demo's engine may be built right after it.
+    await toNextFrame(page);
+    expect(await demo(page)).toMatchObject({ veil: 0, fade: 0, fadeCopyPixels: 0 });
+    const back = await firstDemoFrame(page);
+    expectFadeStarting(back, 'rising');
+    expect(back.state.fadeCopyPixels).toBeGreaterThan(0);
+    await expectTagRisingThroughBoardFade(page, back);
+    await untilFadedIn(page);
+    expect((await demo(page)).fadeCopyPixels).toBe(0);
   });
 
   test('an Enter during the demo starts the very run a page without the demo starts, with the live board unveiled', async ({ browser }) => {

@@ -107,6 +107,8 @@ export class BoardPainter {
   }
 
   private resize(width: number, height: number, rowPx: number): void {
+    // First, or the images of the old size are held along with those of the new.
+    this.release();
     this.image.width = width;
     this.image.height = height;
     // The copies are of whole pixels, one to one.
