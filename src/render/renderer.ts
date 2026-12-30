@@ -315,7 +315,7 @@ export class Renderer {
     }
     this.drawEmberDespawnEffects();
     if (fx) {
-      drawLineGlows(this.ctx, fx.lineGlows);
+      drawLineGlows(this.ctx, fx.lineGlows, this.size.enlarged);
       if (fx.lineBreak) drawMissBreak(this.ctx, fx.lineBreak);
       drawSparks(this.ctx, fx.sparks);
     }
