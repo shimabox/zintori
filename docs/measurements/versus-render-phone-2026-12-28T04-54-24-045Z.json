@@ -1,0 +1,241 @@
+{
+  "measuredAt": "2026-12-28T04:54:24.045Z",
+  "machine": {
+    "cpu": "Apple M1",
+    "node": "v24.22.2",
+    "browser": "156.0.8078.4"
+  },
+  "screen": {
+    "name": "phone",
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 3
+  },
+  "cpuSlowdown": 4,
+  "limitMs": 16.67,
+  "onlyFramesWith": [
+    "a MAX! text that shows",
+    "a line breaking up of which something is drawn"
+  ],
+  "matches": [
+    {
+      "seed": 245,
+      "tick": 222,
+      "frames": 19
+    },
+    {
+      "seed": 96,
+      "tick": 226,
+      "frames": 20
+    },
+    {
+      "seed": 315,
+      "tick": 226,
+      "frames": 25
+    },
+    {
+      "seed": 241,
+      "tick": 247,
+      "frames": 21
+    },
+    {
+      "seed": 512,
+      "tick": 251,
+      "frames": 18
+    },
+    {
+      "seed": 510,
+      "tick": 257,
+      "frames": 33
+    },
+    {
+      "seed": 318,
+      "tick": 262,
+      "frames": 10
+    },
+    {
+      "seed": 261,
+      "tick": 288,
+      "frames": 2
+    },
+    {
+      "seed": 356,
+      "tick": 348,
+      "frames": 10
+    },
+    {
+      "seed": 108,
+      "tick": 376,
+      "frames": 18
+    },
+    {
+      "seed": 113,
+      "tick": 524,
+      "frames": 11
+    },
+    {
+      "seed": 42,
+      "tick": 529,
+      "frames": 1
+    },
+    {
+      "seed": 421,
+      "tick": 533,
+      "frames": 25
+    },
+    {
+      "seed": 122,
+      "tick": 589,
+      "frames": 43
+    },
+    {
+      "seed": 517,
+      "tick": 647,
+      "frames": 12
+    },
+    {
+      "seed": 530,
+      "tick": 685,
+      "frames": 7
+    },
+    {
+      "seed": 71,
+      "tick": 696,
+      "frames": 4
+    },
+    {
+      "seed": 80,
+      "tick": 713,
+      "frames": 4
+    },
+    {
+      "seed": 168,
+      "tick": 744,
+      "frames": 32
+    },
+    {
+      "seed": 125,
+      "tick": 750,
+      "frames": 13
+    },
+    {
+      "seed": 46,
+      "tick": 751,
+      "frames": 5
+    },
+    {
+      "seed": 314,
+      "tick": 757,
+      "frames": 3
+    },
+    {
+      "seed": 27,
+      "tick": 770,
+      "frames": 12
+    },
+    {
+      "seed": 234,
+      "tick": 792,
+      "frames": 3
+    },
+    {
+      "seed": 597,
+      "tick": 865,
+      "frames": 25
+    },
+    {
+      "seed": 72,
+      "tick": 878,
+      "frames": 34
+    },
+    {
+      "seed": 140,
+      "tick": 939,
+      "frames": 22
+    },
+    {
+      "seed": 367,
+      "tick": 972,
+      "frames": 17
+    },
+    {
+      "seed": 145,
+      "tick": 1004,
+      "frames": 24
+    },
+    {
+      "seed": 194,
+      "tick": 1105,
+      "frames": 23
+    },
+    {
+      "seed": 497,
+      "tick": 1117,
+      "frames": 23
+    },
+    {
+      "seed": 195,
+      "tick": 1122,
+      "frames": 2
+    },
+    {
+      "seed": 155,
+      "tick": 1277,
+      "frames": 23
+    },
+    {
+      "seed": 243,
+      "tick": 1316,
+      "frames": 13
+    },
+    {
+      "seed": 332,
+      "tick": 1348,
+      "frames": 10
+    },
+    {
+      "seed": 153,
+      "tick": 1401,
+      "frames": 4
+    },
+    {
+      "seed": 142,
+      "tick": 1406,
+      "frames": 7
+    },
+    {
+      "seed": 324,
+      "tick": 1408,
+      "frames": 22
+    }
+  ],
+  "frames": 600,
+  "workMs": {
+    "median": 1.3,
+    "p95": 8.4,
+    "p99": 13.6,
+    "max": 17.8
+  },
+  "framesOverLimit": 2,
+  "intervalMs": {
+    "median": 33.3,
+    "p95": 66.7,
+    "p99": 83.4,
+    "max": 116.7
+  },
+  "singlePlayForComparison": {
+    "frames": 150,
+    "workMs": {
+      "median": 1.8,
+      "p95": 3.7,
+      "p99": 6.6,
+      "max": 7.5
+    },
+    "intervalMs": {
+      "median": 50,
+      "p95": 50.1,
+      "p99": 83.3,
+      "max": 83.4
+    }
+  }
+}

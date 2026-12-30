@@ -1,0 +1,230 @@
+{
+  "measuredAt": "2026-12-28T03:27:38.519Z",
+  "part": "bots",
+  "matchesPerRow": 10,
+  "firstSeed": 1000,
+  "elapsedSeconds": 43,
+  "machine": {
+    "cpu": "Apple M1",
+    "node": "v24.22.2"
+  },
+  "limits": {
+    "matchTicks": 3600,
+    "stallTicks": 300,
+    "frameMs": 16.667
+  },
+  "ok": true,
+  "rows": [
+    {
+      "label": "easy against easy",
+      "matches": 10,
+      "rivalResults": {
+        "win": 5,
+        "lose": 5,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 3332,
+      "longestStallTicks": 101,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.107,
+        "p99": 1.295,
+        "max": 12.618,
+        "calls": 33324,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "easy against normal",
+      "matches": 10,
+      "rivalResults": {
+        "win": 10,
+        "lose": 0,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 2420,
+      "longestStallTicks": 101,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.111,
+        "p99": 1.24,
+        "max": 41.662,
+        "calls": 24198,
+        "overFrame": [
+          {
+            "seed": 1001,
+            "tick": 525,
+            "ms": 21.452
+          },
+          {
+            "seed": 1001,
+            "tick": 539,
+            "ms": 41.662
+          },
+          {
+            "seed": 1001,
+            "tick": 541,
+            "ms": 21.876
+          }
+        ]
+      }
+    },
+    {
+      "label": "easy against hard",
+      "matches": 10,
+      "rivalResults": {
+        "win": 10,
+        "lose": 0,
+        "draw": 0
+      },
+      "longestMatchTicks": 3452,
+      "averageMatchTicks": 1632,
+      "longestStallTicks": 101,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.103,
+        "p99": 1.069,
+        "max": 3.156,
+        "calls": 16323,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "normal against easy",
+      "matches": 10,
+      "rivalResults": {
+        "win": 0,
+        "lose": 10,
+        "draw": 0
+      },
+      "longestMatchTicks": 3196,
+      "averageMatchTicks": 1935,
+      "longestStallTicks": 101,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.109,
+        "p99": 1.056,
+        "max": 6.191,
+        "calls": 19349,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "normal against normal",
+      "matches": 10,
+      "rivalResults": {
+        "win": 4,
+        "lose": 6,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 2056,
+      "longestStallTicks": 79,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.121,
+        "p99": 1.192,
+        "max": 6.521,
+        "calls": 20556,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "normal against hard",
+      "matches": 10,
+      "rivalResults": {
+        "win": 5,
+        "lose": 5,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 1974,
+      "longestStallTicks": 53,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.118,
+        "p99": 1.121,
+        "max": 12.092,
+        "calls": 19744,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "hard against easy",
+      "matches": 10,
+      "rivalResults": {
+        "win": 2,
+        "lose": 8,
+        "draw": 0
+      },
+      "longestMatchTicks": 3454,
+      "averageMatchTicks": 1817,
+      "longestStallTicks": 101,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.087,
+        "p99": 1.263,
+        "max": 18.829,
+        "calls": 18166,
+        "overFrame": [
+          {
+            "seed": 1007,
+            "tick": 2515,
+            "ms": 18.829
+          }
+        ]
+      }
+    },
+    {
+      "label": "hard against normal",
+      "matches": 10,
+      "rivalResults": {
+        "win": 2,
+        "lose": 8,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 2336,
+      "longestStallTicks": 89,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.094,
+        "p99": 1.228,
+        "max": 6.908,
+        "calls": 23356,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "hard against hard",
+      "matches": 10,
+      "rivalResults": {
+        "win": 5,
+        "lose": 5,
+        "draw": 0
+      },
+      "longestMatchTicks": 3600,
+      "averageMatchTicks": 2123,
+      "longestStallTicks": 40,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.086,
+        "p99": 1.192,
+        "max": 3.747,
+        "calls": 21227,
+        "overFrame": []
+      }
+    }
+  ]
+}
