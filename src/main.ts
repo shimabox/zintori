@@ -992,7 +992,7 @@ function init(): void {
   }
   // captureFeedback only adds read-only claim/miss notices for the impact
   // feedback below; the run itself (and so its replay) is unchanged.
-  // The page's first run; every later one starts in updateLive()'s onFreshRun.
+  // The page's first run; every later one starts in resetForFreshRun().
   playLogRecorder.startRun();
   gameOverTally.reset();
 
@@ -2197,6 +2197,33 @@ function updateReplay(): void {
   }
 }
 
+// A fresh run begins (the session is back on Title, resetToFreshRun() just
+// ran): the recorder, claims and run id (see `runTracker`), every impact
+// effect and hold, and the best this run is chasing (the high score already
+// includes the run before it).
+function resetForFreshRun(): void {
+  runTracker.startFreshRun();
+  playLogRecorder.startRun();
+  gameOverTally.reset();
+  gameOverResult.stop();
+  hitStop.clear();
+  fx.reset();
+  renderer.resetBoard();
+  multiplierEmphasis.reset();
+  stageResultTally.reset();
+  stageResultCounter.clear();
+  runBestAtStart = session.getHighScore();
+}
+
+// After it: what the last GAME OVER screen asked for or suggested is done
+// with. `lightModeToggle`: the Title screen's MODE toggle is lit.
+function settleFreshRun(lightModeToggle: boolean): void {
+  modalAction = null;
+  difficultyToggle.setAttention(lightModeToggle);
+  easySuggested = false;
+  easyPromptShown = false;
+}
+
 // One live-play tick.
 function updateLive(): void {
   // Impact feedback first (src/fx/liveTick.ts): the effects age even while
@@ -2270,33 +2297,14 @@ function updateLive(): void {
   // the Title screen is never drawn (src/retryFlow.ts).
   const step = stepLiveSession(session, input, {
     retry: modalAction !== 'title',
-    // A fresh run begins (GAME OVER -> Title, resetToFreshRun() just ran):
-    // the recorder, claims and run id (see `runTracker`), every impact effect
-    // and hold, and the best this run is chasing (the high score already
-    // includes the run that just ended).
-    onFreshRun: () => {
-      runTracker.startFreshRun();
-      playLogRecorder.startRun();
-      gameOverTally.reset();
-      gameOverResult.stop();
-      hitStop.clear();
-      fx.reset();
-      renderer.resetBoard();
-      multiplierEmphasis.reset();
-      stageResultTally.reset();
-      stageResultCounter.clear();
-      runBestAtStart = session.getHighScore();
-    },
+    onFreshRun: resetForFreshRun,
   });
   if (step.freshRun) {
-    modalAction = null;
     // Back on the Title screen from a GAME OVER that showed the EASY
     // suggestion: the MODE toggle is lit. A retry went straight into a run,
     // and a GAME OVER left before the suggestion appeared never showed it:
     // nothing.
-    difficultyToggle.setAttention(easyPromptShown && !step.retried);
-    easySuggested = false;
-    easyPromptShown = false;
+    settleFreshRun(easyPromptShown && !step.retried);
   } else if (statusBeforeThisTick === 'stageclear' && session.getStage() !== stageBeforeThisTick) {
     // The next stage's board replaces this one: drop the effects tied to the
     // old board. SPLIT! and the travelling multiplier keep running.

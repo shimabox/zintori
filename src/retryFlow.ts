@@ -11,6 +11,9 @@
 // tick of its own (core/session.ts's 'title' case only flips the status), so
 // the recorded inputs and the run's tick count are the same as if the player
 // had pressed confirm again on Title.
+//
+// A run may also be given up while playing (abandonLiveRun()): the same
+// fresh-run reset, without a GAME OVER.
 import type { SessionInput, SessionStatus } from './core/session';
 import { InputRecorder, type TickSource } from './core/inputRecorder';
 import type { GameEvent } from './core/events';
@@ -101,6 +104,34 @@ export function stepLiveSession(session: LiveStepSession, input: SessionInput, o
   if (!options.retry) return { freshRun: true, retried: false };
   session.update({ ...RETRY_CONFIRM_INPUT });
   return { freshRun: true, retried: session.getStatus() === 'playing' };
+}
+
+/** The parts of GameSession giving a run up needs. */
+export interface AbandonSession {
+  getStatus(): SessionStatus;
+  setNextSeed(seed: number): void;
+  abandonRun(): boolean;
+}
+
+export interface AbandonOptions {
+  /** The next run's seed, for a run whose board is new every time; without it the next run has the same board (`?seed=`). */
+  nextSeed?: () => number;
+  /** As LiveStepOptions.onFreshRun: called once the session is back on Title. */
+  onFreshRun: () => void;
+}
+
+/**
+ * Gives the run being played up and goes back to Title, between two ticks:
+ * nothing is recorded for it, and the inputs of the run that follows start
+ * from its own first tick. True if there was a run to give up — only while
+ * playing; anywhere else nothing happens, and no seed is asked for.
+ */
+export function abandonLiveRun(session: AbandonSession, options: AbandonOptions): boolean {
+  if (session.getStatus() !== 'playing') return false;
+  if (options.nextSeed) session.setNextSeed(options.nextSeed());
+  if (!session.abandonRun()) return false;
+  options.onFreshRun();
+  return true;
 }
 
 /**

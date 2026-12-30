@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { GameSession, SessionInput } from './core/session';
 import { buildStageScript } from './core/scriptedRun';
-import { stepLiveSession, LiveRunTracker, RETRY_CONFIRM_INPUT, freezeRunSnapshot, keepsInPlayLog } from './retryFlow';
+import { abandonLiveRun, stepLiveSession, LiveRunTracker, RETRY_CONFIRM_INPUT, freezeRunSnapshot, keepsInPlayLog } from './retryFlow';
 import { isSnapshotEligible } from './ui/ranking';
 import type { Difficulty } from './core/difficulty';
 
@@ -151,6 +151,64 @@ describe('a run started by RETRY', () => {
     // The second run really is a different board from the first.
     expect(session.getScore()).not.toBe(firstScore);
   }, 30_000);
+});
+
+describe('a run given up while playing (abandonLiveRun)', () => {
+  const abandon = (driver: Driver, nextSeed?: () => number) =>
+    abandonLiveRun(driver.session, { nextSeed, onFreshRun: () => driver.tracker.startFreshRun() });
+
+  it('goes to Title through the fresh-run reset; the run after it plays to GAME OVER and the server verifier accepts it', async () => {
+    const verifyReplay = await loadVerifyReplay();
+    const secondSeed = 777;
+    const session = new GameSession({ seed: 20261115, captureFeedback: true });
+    const driver = new Driver(session);
+    driver.tick(CONFIRM);
+    const script = buildStageScript(session.getGame().getField().getWidth(), session.getGame().getField().getHeight());
+    while (driver.tracker.getClaims() === 0) driver.tick(scriptInput(script, session.getStageTicks()));
+    expect(session.getStatus()).toBe('playing');
+    expect(session.getScore()).toBeGreaterThan(0);
+    const givenUp = driver.tracker.getRunId();
+
+    expect(abandon(driver, () => secondSeed)).toBe(true);
+    expect(session.getStatus()).toBe('title');
+    expect(session.getSeed()).toBe(secondSeed);
+    expect(driver.tracker.getRunId()).toBe(givenUp + 1);
+    expect(driver.tracker.getClaims()).toBe(0);
+    expect(driver.tracker.recorder.getSamples()).toEqual([]);
+
+    // Some time on Title is no part of the run.
+    for (let i = 0; i < 30; i++) driver.tick(IDLE);
+    driver.tick(CONFIRM);
+    driver.playToGameOver();
+    const verdict = verifyReplay(secondSeed, driver.tracker.recorder.encode());
+    expect(verdict).toMatchObject({ ok: true, score: session.getScore(), stage: session.getStage(), durationTicks: session.getTotalTicks() });
+    expect(session.getScore()).toBeGreaterThan(0);
+    const snapshot = freezeRunSnapshot(session, driver.tracker, 'normal');
+    expect(snapshot).toMatchObject({ runId: givenUp + 1, seed: secondSeed, tainted: false });
+    expect(isSnapshotEligible(snapshot)).toBe(true);
+  }, 30_000);
+
+  it('keeps the board without a next seed', () => {
+    const driver = new Driver(new GameSession({ seed: 11 }));
+    driver.tick(CONFIRM);
+    driver.tick(IDLE);
+    expect(abandon(driver)).toBe(true);
+    expect(driver.session.getSeed()).toBe(11);
+  });
+
+  it('does nothing off play: no reset, no seed asked for', () => {
+    const driver = new Driver(new GameSession({ seed: 11, timeLimitTicks: 5 }));
+    const nextSeed = () => {
+      throw new Error('no run to give up');
+    };
+    expect(abandon(driver, nextSeed)).toBe(false);
+    driver.tick(CONFIRM);
+    for (let i = 0; i < 5; i++) driver.tick(IDLE);
+    expect(driver.session.getStatus()).toBe('gameover');
+    expect(abandon(driver, nextSeed)).toBe(false);
+    expect(driver.session.getStatus()).toBe('gameover');
+    expect(driver.tracker.getRunId()).toBe(1);
+  });
 });
 
 describe('the run frozen at GAME OVER', () => {
