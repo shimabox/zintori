@@ -1,5 +1,6 @@
 // Top-level game state machine (docs/plan.md §4.4 / §6 M4):
 //   Title -> Playing -> (StageClear -> Playing) | (GameOver -> Title)
+//   Playing -> Title, outside the tick, when the run is given up (abandonRun())
 // Pure logic — no DOM/Canvas/localStorage dependencies. `GameSession`
 // orchestrates stage-to-stage progression (docs/plan.md §12.7) by
 // constructing a fresh per-stage `Game` for each stage (see core/stage.ts
@@ -367,6 +368,22 @@ export class GameSession {
   }
 
   /**
+   * While playing only (a no-op anywhere else): gives the run up and returns
+   * to Title, with the same full reset as GAME OVER -> Title — so a queued
+   * seed and the next difficulty take effect here too. The run never reaches
+   * GAME OVER; the score it had goes into the high score first, under the
+   * same rule as a finished run's (countsTowardHighScore()). True if a run
+   * was given up.
+   */
+  abandonRun(): boolean {
+    if (this.status !== 'playing') return false;
+    this.highScore = this.getHighScore();
+    this.resetToFreshRun();
+    this.status = 'title';
+    return true;
+  }
+
+  /**
    * True if this run has ever had a debug override active (see `tainted`'s
    * field doc comment: sticky within a run, unlike hasActiveDebugOverrides()).
    */
@@ -557,9 +574,10 @@ export class GameSession {
 
   /**
    * Resets every piece of run state (stage, lives, score, multiplier, split
-   * streak) and rebuilds a fresh stage-1 `Game` — used both at construction
-   * (so Title has something valid to preview/render) and on GameOver ->
-   * Title (docs/plan.md §6 M4's "full reset" requirement).
+   * streak) and rebuilds a fresh stage-1 `Game` — used at construction (so
+   * Title has something valid to preview/render), on GameOver -> Title
+   * (docs/plan.md §6 M4's "full reset" requirement) and on giving a run up
+   * (abandonRun()).
    */
   private resetToFreshRun(options: { keepSeed?: boolean } = {}): void {
     // Consume any queued seed
