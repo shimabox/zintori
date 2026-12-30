@@ -1,5 +1,5 @@
 // The colors of a versus board. Blue is player 1 (YOU), red player 2 (CPU).
-import { COLOR_FX_BIG_CLAIM, COLOR_FX_NEON_CYAN, COLOR_FX_TEXT_FILL } from '../../config';
+import { COLOR_FX_BIG_CLAIM, COLOR_FX_NEON_CYAN, COLOR_FX_TEXT_FILL, COLOR_FX_WISP_RING } from '../../config';
 import type { PlayerId } from '../core/rules';
 
 /** Territory, the line's glow and the marker. */
@@ -9,7 +9,7 @@ export const PLAYER_LIGHT_COLORS: Readonly<Record<PlayerId, string>> = { 1: '#a9
 /** The marker of a player who cannot move. */
 export const COLOR_STUNNED = '#5a6080';
 /** The ring where the purple enemy broke a line. */
-export const COLOR_WISP_RING = '#d9b3ff';
+export const COLOR_WISP_RING = COLOR_FX_WISP_RING;
 
 export const COLOR_TEXT = COLOR_FX_TEXT_FILL;
 export const COLOR_CYAN = COLOR_FX_NEON_CYAN;

@@ -4,6 +4,7 @@
 // plays the cues. Ages count ticks.
 import type { VersusCue } from '../audio/sfx';
 import { COLOR_BORDER } from '../config';
+import { BREAK_LIFE, VERSUS_TICKS_PER_CELL, breakDuration } from '../fx/lineBreak';
 import { t } from '../i18n';
 import type { ClaimEvent, LineLostEvent, MatchEvent } from './core/events';
 import { EROSION_SHARE, MAX_CLAIM_SHARE, PLAYER_IDS, PlayerId, cellX, cellY, opponentOf } from './core/rules';
@@ -50,13 +51,6 @@ const TEXT_FADE_TICKS = 15;
 const TEXT_NEW_TICKS = 30;
 const CLAIM_FLASH_LIFE = 24;
 const EROSION_LIFE = 50;
-const BREAK_LIFE = 80;
-/** A lost line stands this long, then breaks up from where it was touched, a cell after the other. */
-const BREAK_WAIT_TICKS = 8;
-const BREAK_TICKS_PER_CELL = 0.6;
-/** A piece has faded away this long after it came loose; the ring, this long after the line was lost. */
-const BREAK_PIECE_LIFE = 34;
-const BREAK_RING_LIFE = 26;
 
 /** A text to show, where it would like to be (board units). */
 export interface FxTextRequest extends TextLook {
@@ -711,23 +705,7 @@ export function textOpacity(text: Pick<FxText, 'age' | 'life'>): number {
   return Math.min(1, (text.life - text.age) / TEXT_FADE_TICKS);
 }
 
-/** Ticks since the piece at `index` of a breaking line came loose; below 0 while it is still in place. */
-export function breakPieceAge(broken: Pick<FxBreak, 'age' | 'origin'>, index: number): number {
-  return broken.age - BREAK_WAIT_TICKS - Math.abs(index - broken.origin) * BREAK_TICKS_PER_CELL;
-}
-
-export function breakPieceOpacity(pieceAge: number): number {
-  return pieceAge < 0 ? 1 : Math.max(0, 1 - pieceAge / BREAK_PIECE_LIFE);
-}
-
-/** The ring where the line was touched. */
-export function breakRingOpacity(broken: Pick<FxBreak, 'age'>): number {
-  return Math.max(0, 1 - broken.age / BREAK_RING_LIFE);
-}
-
 /** Whether anything of a breaking line is still to be seen: a short one is gone well before its time is up. */
 export function isBreakShown(broken: Pick<FxBreak, 'age' | 'origin' | 'line'>): boolean {
-  return (
-    breakRingOpacity(broken) > 0 || broken.line.some((_, index) => breakPieceOpacity(breakPieceAge(broken, index)) > 0)
-  );
+  return broken.age < breakDuration(broken.line.length, broken.origin, VERSUS_TICKS_PER_CELL);
 }

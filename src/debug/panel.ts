@@ -341,7 +341,6 @@ function buildFxExportPayload(p: FxParams): Record<string, unknown> {
     FX_SHAKE_MEDIUM: { ...p.shakeMedium },
     FX_SHAKE_LARGE: { ...p.shakeLarge },
     FX_MISS_FLASH_TICKS: p.missFlashTicks,
-    FX_SHARD_TICKS: p.shardTicks,
     FX_SPLIT_BANNER_TICKS: p.splitBannerTicks,
     FX_SPLIT_FLASH_TICKS: p.splitFlashTicks,
     FX_SPLIT_CONFIRM_LOCK_TICKS: p.splitConfirmLockTicks,
@@ -393,7 +392,6 @@ const FX_NUMBER_FIELDS: ReadonlyArray<{ key: FxNumberKey; label: string; range: 
   { key: 'fillRevealTicks', label: 'Fill reveal (t)', range: FX_TICKS_RANGE },
   { key: 'popupTicks', label: 'Popup (t)', range: FX_TICKS_RANGE },
   { key: 'missFlashTicks', label: 'Miss flash (t)', range: FX_TICKS_RANGE },
-  { key: 'shardTicks', label: 'Shards (t)', range: FX_TICKS_RANGE },
   { key: 'splitBannerTicks', label: 'SPLIT! banner (t)', range: FX_TICKS_RANGE },
   { key: 'splitFlashTicks', label: 'Split flash (t)', range: FX_TICKS_RANGE },
   { key: 'splitConfirmLockTicks', label: 'Split confirm lock (t)', range: FX_TICKS_RANGE },
@@ -525,9 +523,11 @@ function buildFxSection(getSession: () => GameSession, hooks: DebugFxHooks): HTM
   addTest('debug-fx-test-miss', 'TEST MISS', () => {
     const session = getSession();
     const line = testLine(session, 1).slice(0, 30);
+    const contact = line.length > 0 ? line[line.length - 1] : session.getGame().getMarker().getPosition();
     const notice: MissFeedback = {
       cause: 'wisp',
-      position: line.length > 0 ? line[line.length - 1] : session.getGame().getMarker().getPosition(),
+      position: contact,
+      touched: contact,
       line,
     };
     // With its reason, so the reason's length and size can be tuned from here.

@@ -1,5 +1,5 @@
 // The run-time tunable numbers of the impact feedback (hit stop, fill reveal,
-// popup, flashes, shakes, shards, split banner, the text glitch and bounce,
+// popup, flashes, shakes, split banner, the text glitch and bounce,
 // sparks, claim chains and the HUD score count-up), plus the HUD multiplier
 // emphasis, the STAGE CLEAR result count-up, the GAME OVER retry waits, the
 // effects' smallest on-screen text size and the miss reason's length and
@@ -24,7 +24,6 @@ import {
   FX_SHAKE_MEDIUM,
   FX_SHAKE_LARGE,
   FX_MISS_FLASH_TICKS,
-  FX_SHARD_TICKS,
   FX_SPLIT_BANNER_TICKS,
   FX_SPLIT_FLASH_TICKS,
   FX_SPLIT_CONFIRM_LOCK_TICKS,
@@ -76,7 +75,6 @@ export interface FxParams {
   shakeMedium: FxShakeSpec;
   shakeLarge: FxShakeSpec;
   missFlashTicks: number;
-  shardTicks: number;
   splitBannerTicks: number;
   splitFlashTicks: number;
   splitConfirmLockTicks: number;
@@ -139,7 +137,6 @@ export function createDefaultFxParams(): FxParams {
     shakeMedium: { ...FX_SHAKE_MEDIUM },
     shakeLarge: { ...FX_SHAKE_LARGE },
     missFlashTicks: FX_MISS_FLASH_TICKS,
-    shardTicks: FX_SHARD_TICKS,
     splitBannerTicks: FX_SPLIT_BANNER_TICKS,
     splitFlashTicks: FX_SPLIT_FLASH_TICKS,
     splitConfirmLockTicks: FX_SPLIT_CONFIRM_LOCK_TICKS,

@@ -32,7 +32,7 @@ function claim(share: number, overrides: Partial<ClaimFeedback> = {}): ClaimFeed
 }
 
 function miss(): MissFeedback {
-  return { cause: 'wisp', position: { x: 10, y: 3 }, line: [{ x: 10, y: 1 }, { x: 10, y: 2 }, { x: 10, y: 3 }] };
+  return { cause: 'wisp', position: { x: 10, y: 3 }, touched: { x: 10, y: 3 }, line: [{ x: 10, y: 1 }, { x: 10, y: 2 }, { x: 10, y: 3 }] };
 }
 
 const SPLIT: Partial<ClaimFeedback> = { split: true, stageCleared: true };

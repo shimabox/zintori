@@ -25,7 +25,7 @@ function claim(overrides: Partial<ClaimFeedback> = {}): ClaimFeedback {
 }
 
 function miss(cause: MissCause): MissFeedback {
-  return { cause, position: { x: 1, y: 1 }, line: [] };
+  return { cause, position: { x: 1, y: 1 }, touched: { x: 1, y: 1 }, line: [] };
 }
 
 const FINISH = { stage: 1, score: 0, end: 'life' as const, endedAt: 1000 };

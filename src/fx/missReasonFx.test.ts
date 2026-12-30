@@ -12,7 +12,7 @@ import type { SessionInput } from '../core/session';
 import { FX_MISS_REASON_TICKS, FX_MISS_REASON_FADE_TICKS, FX_HITSTOP_MISS_TICKS } from '../config';
 
 function miss(position = { x: 40, y: 30 }): MissFeedback {
-  return { cause: 'igniter', position, line: [] };
+  return { cause: 'igniter', position, touched: position, line: [] };
 }
 
 const NO_INPUT: SessionInput = { dx: 0, dy: 0, drawHeld: false, slow: false, confirm: false };
