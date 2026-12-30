@@ -8,7 +8,7 @@
 線を引いて陣地を切り取る、陣取りアクションゲームです。1 人プレイは 3 分の時間制限つきで、占有率が目標に届けばステージクリアです。  
 1981 年のアーケードゲーム QIX へのオマージュとして、メカニクスは原作準拠・名称やビジュアルはオリジナルで作られています。
 
-![プレイ画面。左の青が高速ライン、右の赤が低速ライン（高得点）で取った陣地。中央の黄色が引き途中のライン。その左の紫がウィスプ、枠の上のオレンジの点（上辺の青い陣地の右端と、赤い陣地の左の縁）がエンバー](docs/images/readme-playing.png)
+![プレイ画面。左の青が高速ライン、右の赤が低速ライン（高得点）で取った陣地。中央の黄色が引き途中のライン。その左の紫がウィスプ、枠の上のオレンジの点（上辺の青い陣地の右端と、赤い陣地の左の縁）がエンバー。](docs/images/readme-playing.png)
 
 ## 見どころ
 
@@ -22,9 +22,9 @@
 
 **➡️ 詳しいルールと遊び方: [遊び方ガイド](docs/how-to-play.md)**
 
-![タイトル画面。後ろでランキング上位のお手本リプレイ（左下に DEMO）が流れ、中央の ZINTORI、HI SCORE: 18349、PRESS ANY KEY OR TAP TO START の下に HOW TO PLAY・RANKING・MODE: NORMAL のボタンが 1 行に並び、その下に枠つきの VS CPU ボタンがある](docs/images/readme-title.png)
+![タイトル画面。後ろでランキング上位のお手本リプレイ（左下に DEMO）が流れ、中央の ZINTORI、HI SCORE: 18349、PRESS ANY KEY OR TAP TO START の下に HOW TO PLAY・RANKING・MODE: NORMAL のボタンが 1 行に並び、その下に枠つきの VS CPU ボタンがある。](docs/images/readme-title.png)
 
-![VS CPU の対戦中の画面。青が自分、赤がコンピューターの陣地で、どちらも線を引いている途中。自分の線のすぐ右の紫がウィスプ。上に YOU 32%、CPU 18%、TIME 0:36.5 と、左右から伸びる青と赤の棒](docs/images/versus-playing.png)
+![VS CPU の対戦中の画面。青が自分、赤がコンピューターの陣地で、どちらも線を引いている途中。自分の線のすぐ右の紫がウィスプ。上に YOU 32%、CPU 18%、TIME 0:36.5 と、左右から伸びる青と赤の棒。](docs/images/versus-playing.png)
 
 ![X シェア時に生成されるスコアカード](docs/images/readme-share-card.png)
 
