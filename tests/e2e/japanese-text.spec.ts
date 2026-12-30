@@ -370,8 +370,10 @@ test.describe('in a Japanese browser', () => {
     const [popup] = await Promise.all([context.waitForEvent('page'), page.locator('#gameover-share-button').click()]);
     await popup.waitForURL(/^https:\/\/twitter\.com\/intent\/tweet/);
     const url = new URL(popup.url());
-    expect(url.searchParams.get('text')).toBe(`ZINTORI で STAGE ${stage} / SCORE ${score.toLocaleString('en-US')} を記録！ #ZINTORI`);
-    expect(url.searchParams.get('url')).toBe('http://localhost:4173/s?id=e2e-test-id');
+    expect([...url.searchParams.keys()]).toEqual(['text']);
+    expect(url.searchParams.get('text')).toBe(
+      `ZINTORI で STAGE ${stage} / SCORE ${score.toLocaleString('en-US')} を記録！\n#ZINTORI\nhttp://localhost:4173/s?id=e2e-test-id`,
+    );
     expect(shares).toEqual([{ score, stage, hi }]);
     await popup.close();
   });

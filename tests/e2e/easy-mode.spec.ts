@@ -1013,7 +1013,7 @@ test.describe('what an EASY run is kept out of', () => {
     await popup.waitForURL(/^https:\/\/twitter\.com\/intent\/tweet/);
     expect(bodies).toEqual([pressed]);
     expect(new URL(popup.url()).searchParams.get('text')).toBe(
-      `I scored ${pressed.score.toLocaleString('en-US')} and reached stage ${pressed.stage} in ZINTORI! #ZINTORI`
+      `I scored ${pressed.score.toLocaleString('en-US')} and reached stage ${pressed.stage} in ZINTORI!\n#ZINTORI\nhttp://localhost:4173/s?id=held-id`
     );
     await popup.close();
     // The EASY run's GAME OVER is left as it is: no POST TO X.
@@ -1121,7 +1121,7 @@ test.describe('a debug-tuned run never reaches the stored best', () => {
     expect(bodies).toEqual([{ score: run.score, stage: run.stage, hi: run.score }]);
     expect(validateSharePayload(bodies[0])).toEqual({ kind: 'ok', value: bodies[0] });
     expect(new URL(popup.url()).searchParams.get('text')).toBe(
-      `I scored ${run.score.toLocaleString('en-US')} and reached stage ${run.stage} in ZINTORI! #ZINTORI`
+      `I scored ${run.score.toLocaleString('en-US')} and reached stage ${run.stage} in ZINTORI!\n#ZINTORI\nhttp://localhost:4173/s?id=tuned-id`
     );
     await popup.close();
     // Sending leaves the bests alone.
