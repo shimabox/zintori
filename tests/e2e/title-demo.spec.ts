@@ -1123,11 +1123,14 @@ test.describe('title demo', () => {
     await page.clock.runFor(1000);
     const before = (await demo(page)).ticks!;
     expect(before).toBeGreaterThan(30);
+    // Neither the demo nor the replay is a run to leave: no TITLE button.
+    await expect(page.locator('#title-button')).toBeHidden();
     await page.locator('#ranking-button').click();
     await page.clock.runFor(200);
     await page.getByRole('button', { name: 'REPLAY' }).first().click();
     await advanceUntil(page, () => page.locator('#replay-stage-label').isVisible(), 3000);
     await page.clock.runFor(500);
+    await expect(page.locator('#title-button')).toBeHidden();
     const during = await demo(page);
     expect(during.shown).toBe(false);
     expect(during.veil).toBe(0);

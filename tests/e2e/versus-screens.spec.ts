@@ -5,7 +5,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { TOUCH_BOTTOM_CONTROLS_PADDING_Y, TOUCH_DPAD_HIT_MARGIN } from '../../src/config';
 import { installFakeAudio } from './support/fakeAudio';
 import { hitAt, inside, overlaps, type Box } from './support/titleMenu';
-import { mockApi, openTitle, startVersus, untilPhase, versusState } from './support/versus';
+import { leaveFromPause, mockApi, openTitle, startVersus, untilPhase, versusState } from './support/versus';
 
 const boxOf = (page: Page, selector: string): Promise<Box | null> =>
   page.evaluate((s) => {
@@ -192,6 +192,7 @@ for (const { width, height } of [
     const field = (await boxOf(page, '#game-canvas'))!;
     const others = [...(await boxesOf(page, '#touch-dpad button')), (await boxOf(page, '#mute-button'))!, (await boxOf(page, PAUSE))!, field];
     expect(others).toHaveLength(7);
+    others.push((await boxOf(page, '#title-button'))!);
     for (const part of parts) {
       expect(inside(part, { ...shown, top: part.top, bottom: part.bottom }), 'not cut off').toBe(true);
       expect(inside(part, { left: 0, top: 0, right: width, bottom: height, width, height }), 'on screen').toBe(true);
@@ -200,7 +201,7 @@ for (const { width, height } of [
     // As it was again on the Title screen.
     await page.keyboard.press('KeyP');
     await page.clock.runFor(50);
-    await page.locator('#pause-title-button').tap();
+    await leaveFromPause(page, (selector) => page.locator(selector).tap());
     await page.clock.runFor(100);
     expect(await boxOf(page, '#hud-row')).toEqual(hudOnTitle);
     await page.context().close();
@@ -239,7 +240,7 @@ for (const { width, height } of [
       await page.clock.runFor(100);
       await expect(page.locator('#pause-overlay')).toBeHidden();
       await pause();
-      await page.locator('#pause-title-button').tap();
+      await leaveFromPause(page, (selector) => page.locator(selector).tap());
       await page.clock.runFor(100);
       expect(await versusState(page)).toBeNull();
       await page.context().close();
@@ -342,7 +343,7 @@ for (const { width, height, beside, goalBeside, atTop } of [
           { left: pad.left - margin, top: pad.top - margin, right: pad.right + margin, bottom: pad.bottom + margin, width: pad.width + 2 * margin, height: pad.height + 2 * margin },
           field,
           ...(await boxesOf(page, '#versus-hud b')),
-          ...(await boxesOf(page, '#versus-gauge, #mute-button, #pause-button')),
+          ...(await boxesOf(page, '#versus-gauge, #title-button, #mute-button, #pause-button')),
         ];
         expect(others.length).toBeGreaterThanOrEqual(7);
         for (const other of others) expect(overlaps(hint, other), `${where}: off everything else`).toBe(false);
@@ -400,8 +401,9 @@ for (const { width, height, beside, goalBeside, atTop } of [
       // Back in single play, the line is over the field as ever.
       await page.keyboard.press('KeyP');
       await page.clock.runFor(50);
-      await page.locator('#pause-title-button').tap();
-      await page.clock.runFor(200);
+      await leaveFromPause(page, (selector) => page.locator(selector).tap());
+      // Past the ticks in which no press starts a run.
+      await page.clock.runFor(400);
       await page.keyboard.press('Enter');
       await page.clock.runFor(300);
       await expect(page.locator('#hint-bar')).toBeVisible();
@@ -677,7 +679,7 @@ test('the music: from START! to FINISH!, not while paused or with the sound off,
 
   await page.keyboard.press('KeyP');
   await page.clock.runFor(100);
-  await page.locator('#pause-title-button').click();
+  await leaveFromPause(page);
   await page.clock.runFor(500);
   expect((await bgm()).playing).toBe(false);
 

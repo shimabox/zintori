@@ -4,7 +4,7 @@
 // directly.
 import { test, expect, type BrowserContext, type Frame, type Locator, type Page } from '@playwright/test';
 import { advancePastOfferTime, advanceUntil, finishGameOverResult, loseAllLivesToIgniter } from '../e2e/support/fakeClock';
-import { startVersus, untilPhase } from '../e2e/support/versus';
+import { leaveFromPause, startVersus, untilPhase } from '../e2e/support/versus';
 
 // Must match PORT in playwright.portal.config.ts.
 const PORT = 4390;
@@ -202,10 +202,43 @@ test('VS CPU plays a match with no request, and goes back to the title', async (
   await expect(page.locator('#versus-hud')).toContainText(/TIME 0:58/);
   await page.keyboard.press('KeyP');
   await page.clock.runFor(100);
-  await page.locator('#pause-title-button').click();
+  await leaveFromPause(page);
   await page.clock.runFor(100);
   await expect(page.locator('#title-menu')).toBeVisible();
   expect(await getStatus(page)).toBe('title');
+  expect(network.urls.slice(before)).toEqual([]);
+  expect(outsideGame(network.urls)).toEqual([]);
+  expect(network.failures).toEqual([]);
+});
+
+test('TITLE leaves a run midway with no request: the question first, then the title, and a new run from there', async ({ page, context }) => {
+  const network = watchNetwork(context);
+  const clockStart = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: clockStart });
+  await page.goto(GAME_URL);
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
+  await page.clock.runFor(100);
+  const before = network.urls.length;
+  await expect(page.locator('#title-button')).toBeHidden();
+  await page.keyboard.press('Space');
+  await page.clock.runFor(500);
+  expect(await getStatus(page)).toBe('playing');
+  // Playing on, then going back.
+  for (const answer of ['#leave-resume-button', '#leave-title-button']) {
+    await page.locator('#title-button').click();
+    await page.clock.runFor(500);
+    await expect(page.locator('#leave-heading')).toHaveText('BACK TO TITLE?');
+    expect(await getStatus(page)).toBe('playing');
+    await page.locator(answer).click();
+    await page.clock.runFor(500);
+    await expect(page.locator('#pause-overlay')).toBeHidden();
+  }
+  expect(await getStatus(page)).toBe('title');
+  await expect(page.locator('#title-menu')).toBeVisible();
+  await expect(page.locator('#title-button')).toBeHidden();
+  await page.keyboard.press('Space');
+  await page.clock.runFor(100);
+  expect(await getStatus(page)).toBe('playing');
   expect(network.urls.slice(before)).toEqual([]);
   expect(outsideGame(network.urls)).toEqual([]);
   expect(network.failures).toEqual([]);

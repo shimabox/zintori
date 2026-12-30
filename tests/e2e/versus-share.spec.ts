@@ -5,7 +5,7 @@
 // its page is answered here. On the faked page clock.
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { hitAt, inside, type Box } from './support/titleMenu';
-import { APP_URL, mockApi, openTitle, runStatus, startFromTitle, startVersus, untilPhase, versusState } from './support/versus';
+import { APP_URL, leaveFromPause, mockApi, openTitle, runStatus, startFromTitle, startVersus, untilPhase, versusState } from './support/versus';
 
 const SHARE = '#versus-share';
 /** Past the ticks in which no key and no tap retries (RETRY_GUARD_TICKS). */
@@ -328,7 +328,7 @@ test.describe('the link of a post', () => {
     await page.keyboard.up('ArrowRight');
     await page.keyboard.press('KeyP');
     await page.clock.runFor(100);
-    await page.locator('#pause-title-button').click();
+    await leaveFromPause(page);
     await page.clock.runFor(3_000);
     expect(await versusState(page)).toBeNull();
     await expect(panel(page)).toBeHidden();

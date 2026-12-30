@@ -112,7 +112,7 @@ test.describe('pause with the keyboard', () => {
       await expect(page.locator('#pause-title')).toHaveText('PAUSED');
       await expect(page.locator('#pause-resume')).toHaveText('RESUME');
       await expect(page.locator('#pause-hint')).toHaveText('PRESS P OR ESC TO RESUME');
-      // Leaving for the Title screen is a versus match's only (tests/e2e/versus.spec.ts).
+      // The HUD row's TITLE is there to leave by (tests/e2e/title-button.spec.ts).
       await expect(page.locator('#pause-title-button')).toBeHidden();
       // The focus stays on the page, so keys pressed while paused still count.
       expect(await resumeIsFocused(page)).toBe(false);
@@ -467,41 +467,45 @@ async function installScript(page: Page): Promise<void> {
 
 const checks = (page: Page) => page.evaluate(() => (window as unknown as { __checks__: unknown[] }).__checks__);
 
-test('a run paused twice along the way plays out exactly as the unpaused one', async ({ browser }) => {
-  const run = async (withPauses: boolean) => {
+test('a run paused twice along the way, or asked twice whether to leave it, plays out exactly as the unpaused one', async ({ browser }) => {
+  const run = async (stop: 'never' | 'pause' | 'question') => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
     await open(page);
     await installScript(page);
     await page.keyboard.press('Enter');
-    if (withPauses) {
+    if (stop !== 'never') {
+      const pause = (key: string) => (stop === 'pause' ? page.keyboard.press(key) : page.locator('#title-button').click());
+      const resume = (key: string) => (stop === 'pause' ? page.keyboard.press(key) : page.locator('#leave-resume-button').click());
       await page.clock.runFor(1500);
-      await page.keyboard.press('KeyP');
+      await pause('KeyP');
       await page.clock.runFor(3000);
       // Arrows pressed and let go while paused never reach the run.
       await page.keyboard.down('ArrowRight');
       await page.clock.runFor(300);
       await page.keyboard.up('ArrowRight');
-      await page.keyboard.press('KeyP');
+      await resume('KeyP');
       await page.clock.runFor(2700);
-      await page.keyboard.press('Escape');
+      await pause('Escape');
       await page.clock.runFor(2000);
       // An arrow the script is not holding here (letting go of one it holds
       // would be a real release).
       await page.keyboard.down('ArrowRight');
       await page.keyboard.up('ArrowRight');
-      await page.keyboard.press('Escape');
+      await resume('Escape');
     }
     await advanceUntil(page, async () => (await probe(page)).ticks >= 500, 20_000, 1000);
     const result = { checks: await checks(page) };
     await page.close();
     return result;
   };
-  const plain = await run(false);
-  const paused = await run(true);
+  const plain = await run('never');
+  const paused = await run('pause');
+  const asked = await run('question');
   expect(plain.checks).toHaveLength(CHECKPOINTS.length);
   // The script really plays: it claims area before the end.
   expect((plain.checks as { score: number }[])[CHECKPOINTS.length - 1].score).toBeGreaterThan(0);
   expect(paused.checks).toEqual(plain.checks);
+  expect(asked.checks).toEqual(plain.checks);
 });
 
 // ---- Touch, and every screen size --------------------------------------------
@@ -570,7 +574,7 @@ for (const vp of VIEWPORTS) {
           expect(state.canvas).toEqual(before.canvas);
           expect(state.hudTwoLine).toBe(before.hudTwoLine);
           expect(state.buttons).toEqual(before.buttons);
-          expect(state.hudChildren).toEqual(state.layout === 'side' ? ['hud'] : ['hud', 'mute-button']);
+          expect(state.hudChildren).toEqual(state.layout === 'side' ? ['hud'] : ['hud', 'title-button', 'mute-button']);
         }
 
         const fit = await page.evaluate(() => {

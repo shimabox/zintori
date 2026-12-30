@@ -235,12 +235,12 @@ test.describe('short-viewport normal/seeded HUD (P2 fix, 2026-08-12 follow-up)',
 test.describe('non-#hud row width changing after the mode decision (P2 fix, 2026-08-13 follow-up)', () => {
   test('toggling SOUND: ON / SOUND: OFF repeatedly never clips a near-worst-case single-line HUD', async ({ page }) => {
     // A borderline single-line viewport (empirically found: the
-    // single/stacked transition sits at 791-792px wide at this height with
+    // single/stacked transition sits at 845-846px wide at this height with
     // this fix applied — comfortable margin above that, not a razor's-edge
     // pixel, for CI stability) reproducing the reviewer's report that a
     // moderate desktop-class viewport, not just a narrow phone, clips once
     // the sound toggle grows the HUD's non-text neighbor.
-    await page.setViewportSize({ width: 802, height: 700 });
+    await page.setViewportSize({ width: 856, height: 700 });
     // Start unmuted ("音声ON" in the report) — loadMuted() (src/storage/
     // settings.ts) defaults to muted unless localStorage explicitly says
     // 'false', and the bug only showed up going *from* the shorter "SOUND: ON"
@@ -265,9 +265,9 @@ test.describe('non-#hud row width changing after the mode decision (P2 fix, 2026
 
   test('the DEBUG badge (?debug) does not clip the HUD once mounted', async ({ page }) => {
     // Between the two single/stacked transitions at this width: one line fits
-    // from about 628px tall without the badge, and only from 670-680px with
+    // from about 669px tall without the badge, and only from about 718px with
     // it.
-    await page.setViewportSize({ width: 1280, height: 650 });
+    await page.setViewportSize({ width: 1280, height: 694 });
     const line2 = page.locator('#hud-line2');
 
     // Without the badge, one line fits here.
