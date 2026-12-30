@@ -454,8 +454,15 @@ export const SFX_WISP_SURGE_DURATION = 0.2; // seconds, within 0.25
 export const HUD_WORST_CASE_STATS_TEXT =
   'STAGE 999  SCORE 999999  TO BEST 999999  TIME 3:00.0  10%/90% 80% LEFT  ◆◆◇  x9';
 
+// Where the HUD row holds its buttons (every layout but the touch side one),
+// the HUD font shrinks so that this many ems fit beside them, but never below
+// 10px (main.ts's syncHudFontSize()). The longest stacked line with six-digit
+// scores (src/hudText.ts's hudWorstCaseLines()) is about 19.2em in a
+// monospace font.
+export const HUD_LINE_EM = 20;
+
 // #hud-row's internal flex `gap` (main.ts's getHudRowElement()), between
-// #hud and the mute button. Kept as a constant — like
+// #hud and its buttons. Kept as a constant — like
 // HUD_GAP_PX above — so main.ts's single-line-fit prediction
 // (measureNonHudRowWidth()) stays in sync with the actual CSS value instead
 // of re-deriving it via a live layout measurement that would require the

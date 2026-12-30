@@ -36,6 +36,29 @@ export function hudWorstCaseStatsText(livesSlots: number): string {
   return HUD_WORST_CASE_STATS_TEXT.replace(livesText(INITIAL_LIVES - 1, INITIAL_LIVES), livesText(livesSlots - 1, livesSlots));
 }
 
+/**
+ * The longest text of each stacked line (hudLines()'s two-line mode), with the
+ * digits of HUD_WORST_CASE_STATS_TEXT. `modePrefix` as in HudTextInput: a run
+ * with one shows no goal beside TIME.
+ */
+export function hudWorstCaseLines(modePrefix: string, livesSlots: number): string[] {
+  const { lines } = hudLines(
+    {
+      modePrefix,
+      stage: 999,
+      hiScore: 999999,
+      goal: t('goal.toBest', 999999),
+      goalIsHiScore: modePrefix !== '',
+      time: '3:00.0',
+      occupancyPercent: 10,
+      goalPercent: 90,
+    },
+    true
+  );
+  const slots = { score: '999999', lives: livesText(livesSlots - 1, livesSlots), multiplier: t('hud.multiplier', 9) };
+  return lines.map((parts) => parts.map((part) => (typeof part === 'string' ? part : slots[part.slot])).join(''));
+}
+
 /** Where main.ts drops its own SCORE and multiplier spans into a line. */
 export const HUD_SCORE_SLOT = { slot: 'score' } as const;
 export const HUD_MULTIPLIER_SLOT = { slot: 'multiplier' } as const;

@@ -231,6 +231,11 @@ export class Renderer {
     this.emberDespawnEffects.push({ position: { ...position }, startFrame: this.frameCount });
   }
 
+  /** Drops the vanish effects still showing: the board they belong to was left midway. */
+  clearEmberDespawnEffects(): void {
+    this.emberDespawnEffects = [];
+  }
+
   /**
    * The smallest canvas font size for the effects' text (+score, x2, the
    * praise word, CHAIN xN): main.ts sets FX_TEXT_MIN_DISPLAY_PX divided by
