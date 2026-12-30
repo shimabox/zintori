@@ -123,12 +123,15 @@ export class VersusRenderer {
     this.frameCount++;
     const { width: boardWidth, height: boardHeight } = this.canvas;
     const boardChanged = frame.boardVersion !== this.boardVersion || !this.board.isSized(boardWidth, boardHeight);
+    const ctx = this.ctx;
     if (boardChanged) {
       this.boardVersion = frame.boardVersion;
       this.boardPaints++;
-      this.board.paint(frame.match.cells, boardWidth, boardHeight);
+      // Only an enlarged canvas has a scale of its own down the board (render/backingSize.ts).
+      const { a: across, d: down } = ctx.getTransform();
+      const rowPx = across === down ? boardWidth / CANVAS_WIDTH : boardHeight / CANVAS_HEIGHT;
+      this.board.paint(frame.match.cells, boardWidth, boardHeight, rowPx);
     }
-    const ctx = this.ctx;
     const { fx, match } = frame;
     ctx.save();
     const shake = frame.reducedMotion ? { x: 0, y: 0 } : fx.shakeOffset();

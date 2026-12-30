@@ -4,7 +4,7 @@ import { VersusController } from '../controller';
 import { Bot } from '../core/bot';
 import { LEVELS } from '../core/levels';
 import { Match } from '../core/match';
-import { BOARD_WIDTH, EMPTY, cellAt } from '../core/rules';
+import { BOARD_HEIGHT, BOARD_WIDTH, EMPTY, cellAt } from '../core/rules';
 import { BoardPainter } from './boardPainter';
 import { VersusRenderer } from './renderer';
 import type { TextStamps } from './textStamps';
@@ -184,6 +184,70 @@ describe('BoardPainter', () => {
     }
   });
 
+  it('draws every line within a pixel of its exact place and thickness, at any size', () => {
+    // Rounded: the edge it is on, its thickness, and half of that.
+    const LINE_COLOR = '#00ff41';
+    const LINE_SHARE = 6 / 1152; // of the board's width
+    const stripes = (across: boolean): Uint8Array =>
+      EMPTY_BOARD.map((_, cell) => {
+        const x = cell % BOARD_WIDTH;
+        const y = Math.floor(cell / BOARD_WIDTH);
+        return x < 1 || y < 1 || x > BOARD_WIDTH - 2 || y > BOARD_HEIGHT - 2 ? EMPTY_BOARD[cell] : 1 + ((across ? x : y) % 2);
+      });
+    // Only where the lines go is looked at: nothing is drawn, which takes long at these sizes.
+    const canvasThatTells = (tell: FakeCanvas['fillRect']): object => {
+      const canvas = { fillStyle: '', getContext: () => canvas, drawImage: () => {}, fillRect: tell };
+      return canvas;
+    };
+    for (const [width, height] of [[860, 644], [1280, 960], [1920, 1440]]) {
+      for (const across of [true, false]) {
+        const lines = new Map<number, number>();
+        vi.stubGlobal('document', {
+          createElement: () =>
+            canvasThatTells(function (this: { fillStyle: string }, left, top, w, h) {
+              if (this.fillStyle === LINE_COLOR) lines.set(across ? left : top, across ? w : h);
+            }),
+        });
+        const painter = new BoardPainter();
+        // The frame is of the lines' color too, but drawn only on the images made first.
+        painter.paint(new Uint8Array(EMPTY_BOARD.length), width, height);
+        lines.clear();
+        painter.paint(stripes(across), width, height);
+        const [cells, size] = across ? [BOARD_WIDTH, width] : [BOARD_HEIGHT, height];
+        const drawn = [...lines].sort(([a], [b]) => a - b);
+        // Every edge between two cells inside the border.
+        expect(drawn).toHaveLength(cells - 3);
+        drawn.forEach(([from, thickness], i) => {
+          const where = `${width}x${height} ${across ? 'column' : 'row'} ${i + 2}`;
+          expect(Math.abs(from + thickness / 2 - ((i + 2) * size) / cells), where).toBeLessThanOrEqual(1);
+          expect(Math.abs(thickness - LINE_SHARE * width), where).toBeLessThanOrEqual(1);
+        });
+      }
+    }
+  });
+
+  it('spreads the grid down the board by the scale it is given', () => {
+    // The stripes across the board are the fills as wide as it, under everything else.
+    const rowsOf = (rowPx?: number): number[] => {
+      const tops: number[] = [];
+      vi.stubGlobal('document', {
+        createElement: () => {
+          const canvas = new FakeCanvas();
+          const fillRect = canvas.fillRect.bind(canvas);
+          canvas.fillRect = (left, top, w, h) => {
+            if (canvas.fillStyle.startsWith('rgba') && w === 1665) tops.push(top);
+            else fillRect(left, top, w, h);
+          };
+          return canvas;
+        },
+      });
+      new BoardPainter().paint(EMPTY_BOARD, 1665, 1248, rowPx);
+      return tops.slice(0, 120);
+    };
+    expect(rowsOf()).toEqual(Array.from({ length: 120 }, (_, i) => i * 4 * (1248 / 480)));
+    expect(rowsOf(1665 / 640)).toEqual(Array.from({ length: 120 }, (_, i) => i * 4 * (1665 / 640)));
+  });
+
   it('paints around the cells that changed, and no others', () => {
     const painter = new BoardPainter();
     painter.paint(EMPTY_BOARD, ...SMALL);
@@ -207,10 +271,11 @@ describe('VersusRenderer', () => {
   function setup() {
     const shown: { board: Uint8Array | null } = { board: null };
     let first = true;
+    const calls: Record<string | symbol, unknown> = { drawImage: draw, getTransform: () => ({ a: 1, d: 1 }) };
     const ctx = new Proxy(
       {},
       {
-        get: (_, name) => (name === 'drawImage' ? draw : () => {}),
+        get: (_, name) => calls[name] ?? (() => {}),
         set: () => true,
       }
     );

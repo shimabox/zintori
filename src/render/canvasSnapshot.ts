@@ -2,7 +2,8 @@
 // frame before the Title demo board, for its fade-in (src/titleDemoFade.ts,
 // src/main.ts's renderFrame()). The copy is pixel for pixel: it is drawn with
 // no transform, so it covers the canvas exactly whatever scale the canvas
-// draws at (the renderer's devicePixelRatio scale).
+// draws at (backingSize.ts). A copy of a canvas whose size has changed since no
+// longer fits (fits()): the size is kept while a copy is in use.
 
 /** What the copy needs of a canvas (an HTMLCanvasElement has it). */
 export interface SnapshotCanvas {

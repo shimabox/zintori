@@ -92,8 +92,8 @@ class RecordingContext {
   }
   stroke(): void { this.record('stroke', this.state.strokeStyle); }
   fill(): void { this.record('fill', this.state.fillStyle); }
-  // Used only by the constructor (the DPR scale and the cached background).
-  scale(): void {}
+  // Used only by the constructor (the canvas's scale and the cached background).
+  setTransform(): void {}
   fillRect(): void {}
 
   private record(kind: Paint['kind'], style: string): void {

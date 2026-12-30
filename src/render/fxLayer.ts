@@ -27,6 +27,7 @@ import type {
 } from '../fx/director';
 import { SOLO_TICKS_PER_CELL } from '../fx/lineBreak';
 import { fxFont, fxFontEpoch } from './fxFonts';
+import { glowBlur } from './glowScale';
 import { drawLineBreak } from './lineBreak';
 import { praiseText } from '../fx/params';
 import { sentenceFontFamily, t } from '../i18n';
@@ -104,7 +105,7 @@ export function drawLineGlows(ctx: CanvasRenderingContext2D, glows: readonly FxL
     if (glow.cells.length === 0 || glow.intensity <= 0) continue;
     ctx.globalAlpha = Math.min(1, glow.intensity);
     if (glow.extendToEdges) {
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = glowBlur(16);
       ctx.lineWidth = RENDER_SCALE * 1.5;
       ctx.lineCap = 'square';
       ctx.beginPath();
@@ -116,7 +117,7 @@ export function drawLineGlows(ctx: CanvasRenderingContext2D, glows: readonly FxL
       }
       ctx.stroke();
     }
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = glowBlur(8);
     const pad = RENDER_SCALE * 0.25;
     for (const c of glow.cells) {
       ctx.fillRect(c.x * RENDER_SCALE - pad, c.y * RENDER_SCALE - pad, RENDER_SCALE + pad * 2, RENDER_SCALE + pad * 2);
