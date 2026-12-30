@@ -72,7 +72,7 @@ const JAPANESE_SENTENCES: Record<string, string | ((...args: never[]) => string)
   'gameOver.hintRetry': 'キーか盤面のタップでもう一度',
   'gameOver.hintSubmission': 'SUBMIT か SKIP で続行',
   'gameOver.easyPrompt': 'タイトルで EASY を選べます',
-  'share.postText': 'ZINTORI で STAGE 3 / SCORE 45,600 を記録！ #ZINTORI',
+  'share.postText': 'ZINTORI で STAGE 3 / SCORE 45,600 を記録！\n#ZINTORI',
   'ranking.notice':
     'X のハンドルは自己申告で、本人確認はしていません。スコアは投稿後に検査されることがあり、無効と分かった記録は削除されます。',
   'ranking.loading': '読み込み中...',
@@ -134,12 +134,46 @@ const JAPANESE_SENTENCES: Record<string, string | ((...args: never[]) => string)
   'howTo.pause.touch': 'PAUSE を押すと一時停止',
   'pause.hint.key': 'P か Esc キーで再開',
   'pause.hint.touch': 'RESUME を押すと再開',
+  'versus.goal': '先に盤面の半分を取ったら勝ち',
+  'versus.rule.claim': '線で囲むと自分の陣地。1回で25%まで',
+  'versus.rule.erode': '取るたびに、相手の陣地を削れる',
+  'versus.rule.stop': '相手が引いている線に触って止める',
+  'versus.level.easy': 'よわい',
+  'versus.level.normal': 'ふつう',
+  'versus.level.hard': 'つよい',
+  'versus.tally': '7勝 8敗 9分',
+  'versus.noGames': 'まだ対戦なし',
+  'versus.stopped': '止めた！',
+  'versus.payback': 'お返し！',
+  'versus.streak': '7回連続！',
+  'versus.overtake': '逆転！',
+  'versus.overtaken': '逆転された！',
+  'versus.blocked': '止められた',
+  'versus.hitByWisp': '敵に触られた',
+  'versus.hint.go.key': '矢印キーを押すとスタート',
+  'versus.hint.go.touch': '方向ボタンを押すとスタート',
+  'versus.hint.draw': '枠から内側へ動くと、線を引ける',
+  'versus.hint.join': '枠か自分の陣地までつなぐと、囲んだところが取れる',
+  'versus.hint.safe': '次の1本は、相手に止められない',
+  'versus.result.win': '勝ち！',
+  'versus.result.lose': '負け',
+  'versus.result.draw': '引き分け',
+  'versus.why.win': '先に半分を取りました',
+  'versus.why.lose': '先に半分を取られました',
+  'versus.why.time': '時間切れ。広いほうの勝ち',
+  'versus.why.same': '時間切れ。同じ広さ',
+  'versus.stops': '止めた回数',
+  'versus.stoppedBy': '止められた回数',
+  'versus.record': 'これまでの成績（{level}）',
+  'versus.postText': 'ZINTORI の VS CPU（{level}）で勝ちました！\n🟦 {you}% - {cpu}% 🟥\n\n{board}\n#ZINTORI',
 };
 
 // Placeholder arguments for the keys that take them: each `{name}` of the
 // design's table is filled with its own name, so the template reads back.
 // The post's text takes a stage and a comma-grouped score instead.
 const TEMPLATE_ARGS: Record<string, unknown[]> = {
+  'versus.record': ['{level}'],
+  'versus.postText': ['{level}', '{you}', '{cpu}', '{board}'],
   'submit.kept': ['{label}', '{value}'],
   'submit.notAcceptedWith': ['{error}'],
   'submit.tooManyClaims': ['{claims}', '{max}'],
@@ -232,9 +266,9 @@ describe('messages', () => {
 
   it('has the text POST TO X shares in each language', () => {
     setLocale('en');
-    expect(t('share.postText', 3, '45,600')).toBe('I scored 45,600 and reached stage 3 in ZINTORI! #ZINTORI');
+    expect(t('share.postText', 3, '45,600')).toBe('I scored 45,600 and reached stage 3 in ZINTORI!\n#ZINTORI');
     setLocale('ja');
-    expect(t('share.postText', 3, '45,600')).toBe('ZINTORI で STAGE 3 / SCORE 45,600 を記録！ #ZINTORI');
+    expect(t('share.postText', 3, '45,600')).toBe('ZINTORI で STAGE 3 / SCORE 45,600 を記録！\n#ZINTORI');
   });
 
   it('has the GAME OVER highlight and the distance to the best in English in both languages', () => {
@@ -245,6 +279,44 @@ describe('messages', () => {
       expect(t('gameOver.highlight.stage', 3)).toBe('REACHED STAGE 3');
       expect(t('gameOver.toBest', 1200)).toBe('1200 TO HI SCORE');
     }
+  });
+
+  it('has the VS CPU texts in English as designed, a tally without draws leaving them out', () => {
+    const english: Record<string, string> = {
+      'versus.goal': 'CLAIM HALF THE FIELD FIRST TO WIN',
+      'versus.rule.claim': 'ENCLOSE AN AREA TO CLAIM IT, UP TO 25% AT ONCE',
+      'versus.rule.erode': 'EACH CLAIM WEARS AWAY CPU TERRITORY',
+      'versus.rule.stop': 'TOUCH THE LINE THE CPU IS DRAWING TO STOP IT',
+      'versus.noGames': 'NO GAMES YET',
+      'versus.stopped': 'STOPPED!',
+      'versus.payback': 'PAYBACK!',
+      'versus.overtake': 'YOU LEAD!',
+      'versus.overtaken': 'OVERTAKEN!',
+      'versus.blocked': 'BLOCKED',
+      'versus.hitByWisp': 'HIT BY THE WISP',
+      'versus.hint.go.key': 'PRESS AN ARROW KEY TO START',
+      'versus.hint.go.touch': 'PRESS A DIRECTION TO START',
+      'versus.hint.draw': 'MOVE IN FROM THE BORDER TO DRAW A LINE',
+      'versus.hint.join': 'REACH THE BORDER OR YOUR TERRITORY TO CLAIM',
+      'versus.hint.safe': 'THE CPU CANNOT STOP YOUR NEXT LINE',
+      'versus.result.win': 'YOU WIN!',
+      'versus.result.lose': 'YOU LOSE',
+      'versus.result.draw': 'DRAW',
+      'versus.why.win': 'YOU CLAIMED HALF FIRST',
+      'versus.why.lose': 'THE CPU CLAIMED HALF FIRST',
+      'versus.why.time': 'TIME UP. LARGER TERRITORY WINS',
+      'versus.why.same': 'TIME UP. SAME SIZE',
+      'versus.stops': 'CPU LINES STOPPED',
+      'versus.stoppedBy': 'YOUR LINES STOPPED',
+    };
+    for (const [key, text] of Object.entries(english)) {
+      expect((messages as Record<string, { en: unknown }>)[key]?.en, key).toBe(text);
+    }
+    expect(t('versus.streak', 2)).toBe('2 IN A ROW!');
+    expect(t('versus.tally', 3, 4, 0)).toBe('3W 4L');
+    expect(t('versus.tally', 3, 4, 1)).toBe('3W 4L 1D');
+    setLocale('ja');
+    expect(t('versus.tally', 3, 4, 0)).toBe('3勝 4敗');
   });
 
   it('has the pause and the sound toggle as designed', () => {

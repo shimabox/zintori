@@ -68,6 +68,28 @@ import {
   SFX_COUNT_END_NOTE_DURATION,
   SFX_NEW_RECORD_NOTES,
   SFX_NEW_RECORD_NOTE_DURATION,
+  SFX_VERSUS_START_FREQ,
+  SFX_VERSUS_START_DURATION,
+  SFX_VERSUS_GO_FREQ,
+  SFX_VERSUS_GO_DURATION,
+  SFX_VERSUS_CPU_CLAIM_FREQ,
+  SFX_VERSUS_CPU_CLAIM_DURATION,
+  SFX_VERSUS_ERODE_FREQ,
+  SFX_VERSUS_ERODE_DURATION,
+  SFX_VERSUS_ERODE_DELAY,
+  SFX_VERSUS_ERODED_FREQ,
+  SFX_VERSUS_ERODED_DURATION,
+  SFX_VERSUS_STOP_HIT_FREQ,
+  SFX_VERSUS_STOP_HIT_DURATION,
+  SFX_VERSUS_STOP_NOTES,
+  SFX_VERSUS_STOP_NOTE_RISE,
+  SFX_VERSUS_STOP_NOTE_DURATION,
+  SFX_VERSUS_STOP_NOTE_INTERVAL,
+  SFX_VERSUS_WIN_NOTES,
+  SFX_VERSUS_WIN_NOTE_DURATION,
+  SFX_VERSUS_WIN_NOTE_INTERVAL,
+  SFX_VERSUS_LOSE_FREQ,
+  SFX_VERSUS_LOSE_DURATION,
   SFX_LOG_MAX,
   GAMEOVER_COUNT_TICK_EVERY,
   TICK_RATE,
@@ -121,10 +143,21 @@ export const SFX_LOG_NAMES = [
   'blaze-spawn',
   'ember-line',
   'ember-out',
+  'versus-start',
+  'versus-go',
+  'versus-cpu-claim',
+  'versus-erode',
+  'versus-eroded',
+  'versus-stop',
+  'versus-win',
+  'versus-lose',
   'draw',
 ] as const;
 
 export type SfxLogName = (typeof SFX_LOG_NAMES)[number];
+
+/** The sounds only a match against the CPU makes. A match also uses the claim, the miss and the time warning beep. */
+export type VersusCue = Extract<SfxLogName, `versus-${string}`>;
 
 /** Where a falling one-shot (miss, the split thump, the GAME OVER hit) ends its glide from `freq`. */
 function descendFrom(freq: number): number {
@@ -532,6 +565,59 @@ export class SfxEngine {
   playNewRecord(): void {
     if (!this.record('new-record')) return;
     this.playArpeggio(SFX_NEW_RECORD_NOTES, SFX_NEW_RECORD_NOTE_DURATION, 'square', sfxPeak('new-record'));
+  }
+
+  /**
+   * One moment of a match against the CPU. `versus-lose` closes a draw as
+   * well. `lift` raises the notes of `versus-stop` by as many semitones.
+   */
+  playVersusCue(cue: VersusCue, lift = 0): void {
+    if (!this.record(cue)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const glide = ([from, to]: readonly number[], duration: number, type: OscillatorType, peak: number, start = now) =>
+      this.playTone(from, duration, type, peak, to, start, SFX_IMPACT_ATTACK);
+    const octaveUp = (freqs: readonly number[]) => freqs.map((freq) => freq * 2);
+    switch (cue) {
+      case 'versus-start':
+        this.playTone(SFX_VERSUS_START_FREQ, SFX_VERSUS_START_DURATION, 'square', sfxPeak('versus-start'));
+        break;
+      case 'versus-go':
+        this.playTone(SFX_VERSUS_GO_FREQ, SFX_VERSUS_GO_DURATION, 'square', sfxPeak('versus-start'));
+        break;
+      case 'versus-cpu-claim':
+        glide(SFX_VERSUS_CPU_CLAIM_FREQ, SFX_VERSUS_CPU_CLAIM_DURATION, 'triangle', sfxPeak('versus-cpu-claim'));
+        glide(octaveUp(SFX_VERSUS_CPU_CLAIM_FREQ), SFX_VERSUS_CPU_CLAIM_DURATION, 'triangle', sfxPeak('versus-cpu-claim-overtone'));
+        break;
+      case 'versus-erode':
+        glide(SFX_VERSUS_ERODE_FREQ, SFX_VERSUS_ERODE_DURATION, 'sawtooth', sfxPeak('versus-erode'), now + SFX_VERSUS_ERODE_DELAY);
+        break;
+      case 'versus-eroded':
+        glide(SFX_VERSUS_ERODED_FREQ, SFX_VERSUS_ERODED_DURATION, 'sawtooth', sfxPeak('versus-eroded'));
+        break;
+      case 'versus-stop':
+        glide(SFX_VERSUS_STOP_HIT_FREQ, SFX_VERSUS_STOP_HIT_DURATION, 'triangle', sfxPeak('versus-stop-hit'));
+        SFX_VERSUS_STOP_NOTES.map((freq) => freq * 2 ** (lift / 12)).forEach((freq, i) =>
+          glide(
+            [freq, freq * SFX_VERSUS_STOP_NOTE_RISE],
+            SFX_VERSUS_STOP_NOTE_DURATION,
+            'square',
+            sfxPeak('versus-stop-notes'),
+            now + i * SFX_VERSUS_STOP_NOTE_INTERVAL
+          )
+        );
+        break;
+      case 'versus-win':
+        SFX_VERSUS_WIN_NOTES.forEach((freq, i) =>
+          glide([freq, freq], SFX_VERSUS_WIN_NOTE_DURATION, 'square', sfxPeak('versus-win'), now + i * SFX_VERSUS_WIN_NOTE_INTERVAL)
+        );
+        break;
+      case 'versus-lose':
+        glide(SFX_VERSUS_LOSE_FREQ, SFX_VERSUS_LOSE_DURATION, 'triangle', sfxPeak('versus-lose'));
+        glide(octaveUp(SFX_VERSUS_LOSE_FREQ), SFX_VERSUS_LOSE_DURATION, 'triangle', sfxPeak('versus-lose-overtone'));
+        break;
+    }
   }
 
   /**

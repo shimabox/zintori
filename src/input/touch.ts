@@ -29,9 +29,9 @@
 // come for free.
 //
 // Multi-touch (docs/plan.md §5.2 "移動 + ボタン同時押しが必須要件"): the
-// d-pad has one owning pointer while FAST/SLOW remain independent button
-// targets. This prevents a second movement finger from changing direction
-// without interfering with simultaneous movement + action input.
+// d-pad takes any number of fingers (see DpadPointerState), so the next
+// direction can be pressed before the last one is let go, while FAST/SLOW
+// remain independent button targets.
 import { MOVE_KEYS, DRAW_FAST_KEYS, DRAW_SLOW_KEYS } from './keys';
 import {
   CANVAS_HEIGHT,
@@ -84,8 +84,9 @@ const BOTTOM_CONTROLS_HEIGHT =
 
 export type DpadDirection = 'up' | 'down' | 'left' | 'right';
 
+/** The keys to let go of, then the one to press. */
 export interface DpadTransition {
-  keyup: DpadDirection | null;
+  keyup: DpadDirection[];
   keydown: DpadDirection | null;
 }
 
@@ -100,35 +101,61 @@ export function resolveDpadDirection(
   return dy < 0 ? 'up' : 'down';
 }
 
-/** Tracks the single pointer allowed to own and steer the d-pad. */
+/**
+ * The directions held on the d-pad by any number of fingers, as key presses.
+ * Each direction is one key, down for as long as any finger is on it, so
+ * KeyboardInput's own rule (the latest key pressed wins) makes the turn, and
+ * lifting that finger goes back to the direction still held. Lifting a finger
+ * never presses a key: it must not count as a confirm.
+ */
 export class DpadPointerState {
-  private ownerId: number | null = null;
-  private direction: DpadDirection | null = null;
-
-  isOwner(pointerId: number): boolean {
-    return pointerId === this.ownerId;
-  }
+  /** The direction each finger holds; null until it has left the dead zone. */
+  private fingers = new Map<number, DpadDirection | null>();
+  /** The keys that are down, the latest pressed last. */
+  private keys: DpadDirection[] = [];
 
   down(pointerId: number, direction: DpadDirection | null): DpadTransition | null {
-    if (this.ownerId !== null) return null;
-    this.ownerId = pointerId;
-    this.direction = direction;
-    return direction === null ? null : { keyup: null, keydown: direction };
+    if (!this.fingers.has(pointerId)) this.fingers.set(pointerId, null);
+    return this.move(pointerId, direction);
   }
 
+  /** A finger that slides into the dead zone keeps its direction. */
   move(pointerId: number, direction: DpadDirection | null): DpadTransition | null {
-    if (pointerId !== this.ownerId || direction === this.direction) return null;
-    const transition = { keyup: this.direction, keydown: direction };
-    this.direction = direction;
-    return transition;
+    const before = this.fingers.get(pointerId);
+    if (before === undefined || direction === null || direction === before) return null;
+    this.fingers.set(pointerId, direction);
+    const keyup = this.release(before);
+    // Already the way the marker goes, by another finger.
+    if (this.keys[this.keys.length - 1] === direction) return keyup.length > 0 ? { keyup, keydown: null } : null;
+    // Down under a later key: pressed afresh, to be the latest itself.
+    if (this.keys.includes(direction)) {
+      this.keys = this.keys.filter((key) => key !== direction);
+      keyup.push(direction);
+    }
+    this.keys.push(direction);
+    return { keyup, keydown: direction };
   }
 
   up(pointerId: number): DpadTransition | null {
-    if (pointerId !== this.ownerId) return null;
-    const direction = this.direction;
-    this.ownerId = null;
-    this.direction = null;
-    return direction === null ? null : { keyup: direction, keydown: null };
+    const before = this.fingers.get(pointerId) ?? null;
+    this.fingers.delete(pointerId);
+    const keyup = this.release(before);
+    return keyup.length > 0 ? { keyup, keydown: null } : null;
+  }
+
+  /** Lets go of every key, and forgets the fingers: one still down counts again only once lifted and put down afresh. */
+  discard(): DpadTransition | null {
+    const keyup = this.keys;
+    this.fingers.clear();
+    this.keys = [];
+    return keyup.length > 0 ? { keyup, keydown: null } : null;
+  }
+
+  /** Lets go of the key a finger has left, unless another finger is still on it. */
+  private release(direction: DpadDirection | null): DpadDirection[] {
+    if (direction === null || [...this.fingers.values()].includes(direction)) return [];
+    this.keys = this.keys.filter((key) => key !== direction);
+    return [direction];
   }
 }
 
@@ -219,6 +246,8 @@ export class TouchControls {
   private container: HTMLDivElement;
   private dispatchTarget: EventTarget;
   private disposers: Array<() => void> = [];
+  /** One for the d-pad and one for each of FAST / SLOW: see discardPressed(). */
+  private discarders: Array<() => void> = [];
   private readonly options: TouchControlsOptions;
   private pauseButton: HTMLButtonElement | null = null;
   private pauseButtonShown = false;
@@ -256,9 +285,18 @@ export class TouchControls {
     return this.container;
   }
 
+  /**
+   * Lets go of everything pressed here, lights out too. A finger still down
+   * does nothing more, slid or lifted, until it is put down afresh.
+   */
+  discardPressed(): void {
+    for (const discard of this.discarders) discard();
+  }
+
   dispose(): void {
     for (const off of this.disposers) off();
     this.disposers = [];
+    this.discarders = [];
     this.container.remove();
   }
 
@@ -317,9 +355,9 @@ export class TouchControls {
     };
     const applyTransition = (transition: DpadTransition | null): void => {
       if (!transition) return;
-      if (transition.keyup) {
-        buttons.get(transition.keyup)!.style.background = 'rgba(10, 14, 39, 0.7)';
-        this.dispatch('keyup', MOVE_KEYS[transition.keyup][0]);
+      for (const direction of transition.keyup) {
+        buttons.get(direction)!.style.background = 'rgba(10, 14, 39, 0.7)';
+        this.dispatch('keyup', MOVE_KEYS[direction][0]);
       }
       if (transition.keydown) {
         buttons.get(transition.keydown)!.style.background = 'rgba(0, 255, 65, 0.35)';
@@ -329,8 +367,9 @@ export class TouchControls {
     const onDown = (event: PointerEvent): void => {
       event.preventDefault();
       const transition = state.down(event.pointerId, directionAt(event));
-      // A dead-zone press owns the d-pad even though it has no transition.
-      if (state.isOwner(event.pointerId)) el.setPointerCapture(event.pointerId);
+      // Every finger, one in the dead zone too: it may slide out to a
+      // direction, and its release must be heard wherever it happens.
+      el.setPointerCapture(event.pointerId);
       applyTransition(transition);
     };
     const onMove = (event: PointerEvent): void => {
@@ -342,6 +381,7 @@ export class TouchControls {
       event.preventDefault();
       applyTransition(state.up(event.pointerId));
     };
+    this.discarders.push(() => applyTransition(state.discard()));
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
@@ -420,6 +460,8 @@ export class TouchControls {
   // rather than the two buttons sitting side by side next to the d-pad.
   private buildActionCluster(): HTMLDivElement {
     const el = document.createElement('div');
+    // index.html hides it in a versus match, which has one line speed.
+    el.id = 'touch-draw-buttons';
     el.style.position = 'relative';
     el.style.width = `${ACTION_CLUSTER_SIZE}px`;
     el.style.height = `${ACTION_CLUSTER_SIZE}px`;
@@ -462,17 +504,27 @@ export class TouchControls {
 
   private buildActionButton(spec: ButtonSpec): HTMLButtonElement {
     const button = this.buildButtonElement(spec);
+    const fingers = new Set<number>();
+    const release = (): void => {
+      button.style.background = 'rgba(10, 14, 39, 0.7)';
+      this.dispatch('keyup', spec.code);
+    };
     const onDown = (event: PointerEvent): void => {
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
+      fingers.add(event.pointerId);
       button.style.background = 'rgba(0, 255, 65, 0.35)';
       this.dispatch('keydown', spec.code);
     };
     const onUp = (event: PointerEvent): void => {
       event.preventDefault();
-      button.style.background = 'rgba(10, 14, 39, 0.7)';
-      this.dispatch('keyup', spec.code);
+      if (fingers.delete(event.pointerId)) release();
     };
+    this.discarders.push(() => {
+      if (fingers.size === 0) return;
+      fingers.clear();
+      release();
+    });
 
     button.addEventListener('pointerdown', onDown);
     button.addEventListener('pointerup', onUp);

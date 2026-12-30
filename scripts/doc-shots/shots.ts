@@ -94,6 +94,12 @@ const SHORT_BOARD = board([
   ['STAGE_HUNTER', 4602, 1],
 ]);
 
+/** A player's first few matches against the CPU; the strongest not tried yet. */
+const VERSUS_RECORD: PageSetup['versusRecord'] = {
+  easy: { win: 3, lose: 1, draw: 0 },
+  normal: { win: 2, lose: 3, draw: 0 },
+};
+
 let demoPayload: string | null = null;
 const replayPayload = (): string => (demoPayload ??= demoReplayPayload());
 
@@ -232,6 +238,11 @@ async function openRanking(page: Page, opened: OpenPage): Promise<void> {
   await waitAnswered(page, opened, 'ranking', 2);
   await settle(page, `document.querySelectorAll('#ranking-list-body button').length > 0`, 'ranking rows');
   await wait(page, 200);
+}
+
+/** A versus match at NORMAL played by CPU players on both sides, which is not recorded. */
+async function startVersus(page: Page, seed: number): Promise<void> {
+  await page.evaluate(`window.__versus__.start({ seed: ${seed}, level: 'normal', autopilot: true })`);
 }
 
 // ---- Field geometry ----------------------------------------------------------
@@ -885,6 +896,54 @@ export const SHOTS: Shot[] = [
       await finishGameOver(page);
       const result = await gameOverBest(page);
       expect(result.best === 'new-record', `a new record: ${JSON.stringify(result)}`);
+    },
+  },
+
+  // VS CPU: a CPU player plays both sides, on a fixed seed. The panels are in
+  // Japanese, like the guide that shows them; the match has no sentence on it.
+  {
+    name: 'versus-select',
+    server: 'preview',
+    setup: () => base(GUIDE, { locale: 'ja-JP', versusRecord: VERSUS_RECORD }),
+    prepare: async (page) => {
+      await page.locator('#versus-button').click();
+      await wait(page, 200);
+      expect(await page.locator('#versus-select-panel').isVisible(), 'the level select open');
+      const levels = await page.locator('#versus-levels').innerText();
+      expect(levels.includes('3勝 1敗') && levels.includes('2勝 3敗') && levels.includes('まだ対戦なし'), `the record by strength: ${levels}`);
+      await expectTitleDemoTag(page);
+    },
+  },
+  {
+    // Both draw a line, with land of their own.
+    name: 'versus-playing',
+    server: 'preview',
+    setup: () => base(GUIDE),
+    prepare: async (page) => {
+      await startVersus(page, 6);
+      await advanceUntilShown(
+        page,
+        `(() => { const v = window.__versus__.getState(); return v.tick > 1300 && v.players[1].lineLength > 14 && v.players[2].lineLength > 8 && v.areas[1] > 900 && v.areas[2] > 900; })()`,
+        60_000,
+        'both drawing a line'
+      );
+      expect(await page.evaluate<boolean>(`window.__versus__.getState().phase === 'play'`), 'the match still on');
+    },
+  },
+  {
+    // The match itself is not recorded: the record shown is the saved one.
+    name: 'versus-result',
+    server: 'preview',
+    setup: () => base(GUIDE, { locale: 'ja-JP', versusRecord: VERSUS_RECORD }),
+    prepare: async (page) => {
+      await startVersus(page, 33);
+      await advanceUntilShown(page, `window.__versus__.getState().phase === 'result'`, 70_000, 'the result');
+      await wait(page, 200);
+      expect(await page.evaluate<boolean>(`window.__versus__.getState().result === 'win'`), 'a win');
+      expect(await page.locator('#versus-result').isVisible(), 'the result shown');
+      expect(await page.locator('#versus-share').isVisible(), 'POST TO X offered');
+      const record = await page.locator('#versus-result-record').innerText();
+      expect(record === '2勝 3敗', `the record at this strength: ${record}`);
     },
   },
 

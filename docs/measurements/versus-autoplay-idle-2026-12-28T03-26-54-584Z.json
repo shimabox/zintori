@@ -1,0 +1,88 @@
+{
+  "measuredAt": "2026-12-28T03:26:54.584Z",
+  "part": "idle",
+  "matchesPerRow": 60,
+  "firstSeed": 1000,
+  "elapsedSeconds": 24,
+  "machine": {
+    "cpu": "Apple M1",
+    "node": "v24.22.2"
+  },
+  "limits": {
+    "matchTicks": 3600,
+    "stallTicks": 300,
+    "frameMs": 16.667
+  },
+  "ok": true,
+  "rows": [
+    {
+      "label": "easy against idle",
+      "matches": 60,
+      "rivalResults": {
+        "win": 0,
+        "lose": 60,
+        "draw": 0
+      },
+      "longestMatchTicks": 2850,
+      "averageMatchTicks": 2044,
+      "longestStallTicks": 51,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.086,
+        "p99": 0.947,
+        "max": 10.126,
+        "calls": 122659,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "normal against idle",
+      "matches": 60,
+      "rivalResults": {
+        "win": 0,
+        "lose": 60,
+        "draw": 0
+      },
+      "longestMatchTicks": 2338,
+      "averageMatchTicks": 1337,
+      "longestStallTicks": 40,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.089,
+        "p99": 0.885,
+        "max": 8.228,
+        "calls": 80223,
+        "overFrame": []
+      }
+    },
+    {
+      "label": "hard against idle",
+      "matches": 60,
+      "rivalResults": {
+        "win": 0,
+        "lose": 60,
+        "draw": 0
+      },
+      "longestMatchTicks": 1854,
+      "averageMatchTicks": 1055,
+      "longestStallTicks": 40,
+      "stalled": [],
+      "errors": [],
+      "decideMs": {
+        "average": 0.087,
+        "p99": 1.274,
+        "max": 21.216,
+        "calls": 63309,
+        "overFrame": [
+          {
+            "seed": 1002,
+            "tick": 15,
+            "ms": 21.216
+          }
+        ]
+      }
+    }
+  ]
+}

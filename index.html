@@ -157,6 +157,36 @@
         display: none;
       }
 
+      /* A versus match (src/versus/ sets the attribute) has one line speed:
+         no FAST / SLOW. A page held upright centers the d-pad then; the PAUSE
+         button, out of the flow, stays in its corner. Held sideways, the d-pad
+         stays where it is, in bottom mode too. */
+      body[data-game-mode='versus'] #touch-draw-buttons {
+        display: none;
+      }
+
+      @media (orientation: portrait) {
+        body[data-game-mode='versus']:not([data-touch-layout='side']) #touch-controls {
+          justify-content: center;
+        }
+
+        /* Away from the browser's own bar at the bottom of the screen: the
+           d-pad moves up by what the screen has to spare, until 56px (the
+           height of such a bar) are free below it. 75vw is the field at the
+           full width of the screen, and 260px the rest of the column: the
+           HUD row (28px) and the gap under it (6px), the padding over the
+           d-pad (10px), the d-pad (200px), and 16px around the field, which
+           keep it out of the d-pad's hit margin. So the field is never
+           smaller for it.
+           Asked for with @supports: a browser without dvh would not skip a
+           padding with a var() in it, but take it as 0. */
+        @supports (height: 100dvh) {
+          body[data-game-mode='versus']:not([data-touch-layout='side']) #touch-controls {
+            padding-bottom: clamp(var(--touch-bottom-pad-y), 100dvh - 75vw - 260px, 56px);
+          }
+        }
+      }
+
       body[data-touch-layout='side'] #mute-button {
         font-size: 11px !important;
         padding: 2px 8px !important;

@@ -67,6 +67,16 @@ export type SfxVoice =
   | 'ember-despawn'
   | 'igniter-approach'
   | 'count-tick'
+  | 'versus-start'
+  | 'versus-cpu-claim'
+  | 'versus-cpu-claim-overtone'
+  | 'versus-erode'
+  | 'versus-eroded'
+  | 'versus-stop-hit'
+  | 'versus-stop-notes'
+  | 'versus-win'
+  | 'versus-lose'
+  | 'versus-lose-overtone'
   | 'draw';
 
 export interface SfxVoiceLevel {
@@ -94,12 +104,23 @@ export const SFX_VOICE_LEVELS: Readonly<Record<SfxVoice, SfxVoiceLevel>> = {
   gameover: { tier: 'impact', share: 0.9 },
   'new-record': { tier: 'impact', share: 1 },
   'count-end': { tier: 'impact', share: 0.7 },
+  // VS CPU: stopping the CPU's line and how the match ends.
+  'versus-stop-hit': { tier: 'impact', share: 1 },
+  'versus-stop-notes': { tier: 'impact', share: 0.65 },
+  'versus-win': { tier: 'impact', share: 0.65 },
+  'versus-lose': { tier: 'impact', share: 0.8 },
+  'versus-lose-overtone': { tier: 'impact', share: 0.3 },
   // 3. Warnings.
   'time-alarm': { tier: 'warning', share: 1 },
   'time-beep': { tier: 'warning', share: 0.9 },
   'ember-entered-line': { tier: 'warning', share: 0.8 },
   // The Wisps speeding up as the goal nears.
   'wisp-surge': { tier: 'warning', share: 0.8 },
+  // VS CPU: the start, and what the CPU takes.
+  'versus-start': { tier: 'warning', share: 0.9 },
+  'versus-cpu-claim': { tier: 'warning', share: 0.9 },
+  'versus-cpu-claim-overtone': { tier: 'warning', share: 0.35 },
+  'versus-eroded': { tier: 'warning', share: 0.9 },
   // 4. Enemies appearing, and the count-up's tick.
   'igniter-spawn': { tier: 'enemy', share: 1 },
   'blaze-spawn': { tier: 'enemy', share: 1 },
@@ -107,6 +128,8 @@ export const SFX_VOICE_LEVELS: Readonly<Record<SfxVoice, SfxVoiceLevel>> = {
   'ember-despawn': { tier: 'enemy', share: 0.85 },
   'igniter-approach': { tier: 'enemy', share: 0.7 },
   'count-tick': { tier: 'enemy', share: 0.5 },
+  // VS CPU: the CPU's territory crumbling, under the player's own claim sound.
+  'versus-erode': { tier: 'enemy', share: 0.7 },
   // 5. The drone while drawing.
   draw: { tier: 'draw', share: 1 },
 };

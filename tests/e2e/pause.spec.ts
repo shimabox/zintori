@@ -112,6 +112,8 @@ test.describe('pause with the keyboard', () => {
       await expect(page.locator('#pause-title')).toHaveText('PAUSED');
       await expect(page.locator('#pause-resume')).toHaveText('RESUME');
       await expect(page.locator('#pause-hint')).toHaveText('PRESS P OR ESC TO RESUME');
+      // Leaving for the Title screen is a versus match's only (tests/e2e/versus.spec.ts).
+      await expect(page.locator('#pause-title-button')).toBeHidden();
       // The focus stays on the page, so keys pressed while paused still count.
       expect(await resumeIsFocused(page)).toBe(false);
 

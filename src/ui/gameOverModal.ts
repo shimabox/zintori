@@ -23,6 +23,7 @@ import {
 import { t, type MessageKey } from '../i18n';
 import { PORTAL_BUILD } from '../portalBuild';
 import { applySentenceFont } from './sentenceFont';
+import { xPostUrl } from './xPost';
 import {
   gameOverHighlightText,
   type GameOverBestLine,
@@ -105,8 +106,7 @@ function shareViewUrl(id: string): string {
 
 function tweetIntentUrl(info: GameOverScoreInfo, id: string): string {
   const text = t('share.postText', info.stage, formatScoreWithCommas(info.score));
-  const url = shareViewUrl(id);
-  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  return xPostUrl(text, shareViewUrl(id));
 }
 
 export class GameOverModal {

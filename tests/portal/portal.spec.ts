@@ -4,6 +4,7 @@
 // directly.
 import { test, expect, type BrowserContext, type Frame, type Locator, type Page } from '@playwright/test';
 import { advancePastOfferTime, advanceUntil, finishGameOverResult, loseAllLivesToIgniter } from '../e2e/support/fakeClock';
+import { startVersus, untilPhase } from '../e2e/support/versus';
 
 // Must match PORT in playwright.portal.config.ts.
 const PORT = 4390;
@@ -130,7 +131,7 @@ for (const locale of ['en-US', 'ja-JP']) {
       const menu = page.locator('#title-menu');
       const modal = page.locator('#gameover-modal');
       expect(await page.evaluate(() => document.documentElement.lang)).toBe(locale.slice(0, 2));
-      expect(await menuLabels(page)).toEqual(['HOW TO PLAY', 'ONLINE RANKING', 'MODE: NORMAL']);
+      expect(await menuLabels(page)).toEqual(['HOW TO PLAY', 'ONLINE RANKING', 'MODE: NORMAL', 'VS CPU']);
       await expect(page.locator('#ranking-button')).toHaveCount(0);
       // ONLINE RANKING is a button: nothing on the title is a link out of the game.
       await expect(page.locator('a[href]')).toHaveCount(0);
@@ -181,6 +182,51 @@ for (const locale of ['en-US', 'ja-JP']) {
     });
   });
 }
+
+test('VS CPU plays a match with no request, and goes back to the title', async ({ page, context }) => {
+  const network = watchNetwork(context);
+  const clockStart = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: clockStart });
+  await page.goto(GAME_URL);
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
+  await page.clock.runFor(100);
+  await page.locator('#versus-button').click();
+  await expect(page.locator('#versus-select-panel')).toBeVisible();
+  await page.locator('#versus-start').click();
+  await page.clock.runFor(500);
+  await expect(page.locator('#versus-hud')).toContainText('TIME 1:00.0');
+  const before = network.urls.length;
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(2_000);
+  await page.keyboard.up('ArrowRight');
+  await expect(page.locator('#versus-hud')).toContainText(/TIME 0:58/);
+  await page.keyboard.press('KeyP');
+  await page.clock.runFor(100);
+  await page.locator('#pause-title-button').click();
+  await page.clock.runFor(100);
+  await expect(page.locator('#title-menu')).toBeVisible();
+  expect(await getStatus(page)).toBe('title');
+  expect(network.urls.slice(before)).toEqual([]);
+  expect(outsideGame(network.urls)).toEqual([]);
+  expect(network.failures).toEqual([]);
+});
+
+test('VS CPU won: no POST TO X, and no level select from an address that names a strength', async ({ page }) => {
+  const clockStart = new Date('2026-01-01T00:00:00Z');
+  await page.clock.install({ time: clockStart });
+  await page.goto(`${GAME_URL}?vs=hard`);
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 60_000));
+  await page.clock.runFor(1_000);
+  await expect(page.locator('#versus-button')).toBeVisible();
+  await expect(page.locator('#versus-select-panel')).toBeHidden();
+  // A short match the CPU players on both sides play to a win.
+  await startVersus(page, { seed: 34, level: 'normal', ticks: 300, autopilot: true });
+  await untilPhase(page, 'result', 20_000, 200);
+  await page.clock.runFor(100);
+  await expect(page.locator('#versus-result-heading')).toHaveText('YOU WIN!');
+  await expect(page.locator('#versus-title')).toBeVisible();
+  await expect(page.locator('#versus-share')).toHaveCount(0);
+});
 
 test('plays where the portal keeps the storage from it', async ({ page }) => {
   const errors: Error[] = [];

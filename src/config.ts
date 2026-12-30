@@ -667,6 +667,36 @@ export const SFX_COUNT_END_NOTE_DURATION = 0.06;
 // A beaten best: a bright five-note fanfare.
 export const SFX_NEW_RECORD_NOTES = [659, 784, 988, 1319, 1568]; // E5 G5 B5 E6 G6
 export const SFX_NEW_RECORD_NOTE_DURATION = 0.08;
+// VS CPU (playVersusCue()). [from, to] pairs glide over the note.
+// START on the panel, then START! as the match begins: the same short square
+// an octave apart.
+export const SFX_VERSUS_START_FREQ = 440;
+export const SFX_VERSUS_START_DURATION = 0.12;
+export const SFX_VERSUS_GO_FREQ = 880;
+export const SFX_VERSUS_GO_DURATION = 0.3;
+// The CPU claims: a small fall. It and the losing close lie low, so each has
+// a quieter layer an octave up for small speakers, like the miss.
+export const SFX_VERSUS_CPU_CLAIM_FREQ = [260, 180];
+export const SFX_VERSUS_CPU_CLAIM_DURATION = 0.15;
+// Territory crumbling: the CPU's just after the player's claim, the player's own lower and at once.
+export const SFX_VERSUS_ERODE_FREQ = [700, 120];
+export const SFX_VERSUS_ERODE_DURATION = 0.3;
+export const SFX_VERSUS_ERODE_DELAY = 0.12;
+export const SFX_VERSUS_ERODED_FREQ = [200, 70];
+export const SFX_VERSUS_ERODED_DURATION = 0.35;
+// The player stops the CPU's line: one low blow under three rising notes.
+export const SFX_VERSUS_STOP_HIT_FREQ = [160, 45];
+export const SFX_VERSUS_STOP_HIT_DURATION = 0.22;
+export const SFX_VERSUS_STOP_NOTES = [784, 1047, 1568];
+export const SFX_VERSUS_STOP_NOTE_RISE = 1.02; // each note ends at this many times its start
+export const SFX_VERSUS_STOP_NOTE_DURATION = 0.16;
+export const SFX_VERSUS_STOP_NOTE_INTERVAL = 0.06;
+// The end: a rising chord for a win, one long fall for a loss or a draw.
+export const SFX_VERSUS_WIN_NOTES = [523, 659, 784, 1047];
+export const SFX_VERSUS_WIN_NOTE_DURATION = 0.2;
+export const SFX_VERSUS_WIN_NOTE_INTERVAL = 0.1;
+export const SFX_VERSUS_LOSE_FREQ = [330, 110];
+export const SFX_VERSUS_LOSE_DURATION = 0.7;
 // How many sounds the engine's own record keeps (SfxEngine.getLog()).
 export const SFX_LOG_MAX = 64;
 
@@ -953,6 +983,30 @@ export const TITLE_MENU_COLUMN_GAP_PX = 2;
 export const TITLE_MENU_UNDERLINE_THICKNESS_PX = 1;
 export const TITLE_MENU_UNDERLINE_OFFSET_PX = 3;
 export const TITLE_MENU_FOCUS_OUTLINE_PX = 2;
+// The menu's framed button (VS CPU), under the row: its height, the padding
+// at its sides (next to small buttons, less of it and TITLE_MENU_FONT_PX
+// text), and the room between
+// the row and it — on a field at least TITLE_MENU_PRIMARY_WIDE_FIELD_PX wide,
+// and on a narrower one. Under a row outside the field with less room than
+// that, the button moves closer, down to TITLE_MENU_COLUMN_GAP_PX, before it
+// goes elsewhere.
+export const TITLE_MENU_PRIMARY_HEIGHT_PX = 44;
+export const TITLE_MENU_PRIMARY_PADDING_X_PX = 26;
+export const TITLE_MENU_PRIMARY_COMPACT_PADDING_X_PX = 6;
+export const TITLE_MENU_PRIMARY_GAP_PX = 28;
+export const TITLE_MENU_PRIMARY_NARROW_GAP_PX = 19;
+export const TITLE_MENU_PRIMARY_WIDE_FIELD_PX = 600;
+// Under the title text, the framed button keeps this far above the field's
+// frame (TITLE_MENU_FRAME_PX thick as drawn). Where it cannot, the title text
+// and the row move up together to make the room, as long as the text keeps
+// TITLE_MENU_TEXT_TOP_PX under the frame's top; past that, the room above the
+// button closes to TITLE_MENU_PRIMARY_MIN_GAP_PX, then the one under it to
+// TITLE_MENU_PRIMARY_MIN_BOTTOM_PX.
+export const TITLE_MENU_FRAME_PX = 5;
+export const TITLE_MENU_TEXT_TOP_PX = 16;
+export const TITLE_MENU_PRIMARY_BOTTOM_PX = 14;
+export const TITLE_MENU_PRIMARY_MIN_BOTTOM_PX = 8;
+export const TITLE_MENU_PRIMARY_MIN_GAP_PX = 10;
 // The Title screen's demo: a top-ranked run's replay played silently behind
 // the title text (src/titleDemo.ts). It starts as soon as the Title screen is
 // up and a replay is ready, trying at most this many of the board's best

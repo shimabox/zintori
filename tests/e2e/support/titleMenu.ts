@@ -1,5 +1,5 @@
 // Shared helpers for the specs that check the Title menu (src/ui/titleMenu.ts):
-// the boxes of the row, its three buttons and what it must keep clear of, and
+// the boxes of the row, its three buttons, the framed VS CPU and what it must keep clear of, and
 // the place the row should take, worked out here from those boxes alone —
 // never from the row's own height — by the rule the menu follows: under the
 // title text, else just under the field, else along the field's bottom edge.
@@ -46,6 +46,9 @@ export interface TitleLayout {
   screen: Box;
   menu: Box | null;
   buttons: Box[];
+  /** VS CPU, and where the menu says it put it. */
+  primary: Box | null;
+  primaryPlace: string | undefined;
   demo: Box | null;
   hud: Box | null;
   mute: Box | null;
@@ -70,6 +73,8 @@ export async function titleLayout(page: Page): Promise<TitleLayout> {
       screen: q('#screen'),
       menu: q('#title-menu'),
       buttons: buttons.map((s) => q(s)),
+      primary: q('#versus-button'),
+      primaryPlace: document.querySelector<HTMLElement>('#versus-button')?.dataset.placement,
       demo: q('#title-demo-label'),
       hud: q('#hud'),
       mute: q('#mute-button'),
@@ -86,6 +91,8 @@ export async function titleLayout(page: Page): Promise<TitleLayout> {
     screen: raw.screen!,
     menu: raw.menu,
     buttons: raw.buttons.filter((x): x is Box => x !== null),
+    primary: raw.primary,
+    primaryPlace: raw.primaryPlace,
     demo: raw.demo,
     hud: raw.hud,
     mute: raw.mute,
@@ -115,12 +122,14 @@ export function mustAvoid(l: TitleLayout): Box[] {
 /**
  * The height the row needs under the text or under the field: its buttons at
  * least TITLE_MENU_MIN_TARGET_PX tall, or as tall as they are when taller.
+ * VS CPU counts where it is in the row or the stack, not under or beside it.
  */
 export function requiredHeight(l: TitleLayout, column: boolean): number {
-  const each = l.buttons.map((b) => Math.max(b.height, TITLE_MENU_MIN_TARGET_PX));
+  const inRow = l.primary && ['beside', 'stacked'].includes(l.primaryPlace ?? '') ? [...l.buttons, l.primary] : l.buttons;
+  const each = inRow.map((b) => Math.max(b.height, TITLE_MENU_MIN_TARGET_PX));
   if (!column) return Math.max(...each);
   // Stacked: the buttons' own heights raised to the minimum, plus the gaps between them.
-  const gaps = l.buttons.slice(1).reduce((sum, b, i) => sum + (b.top - l.buttons[i].bottom), 0);
+  const gaps = inRow.slice(1).reduce((sum, b, i) => sum + (b.top - inRow[i].bottom), 0);
   return each.reduce((a, b) => a + b, 0) + gaps;
 }
 

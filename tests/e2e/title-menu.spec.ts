@@ -425,6 +425,7 @@ test('on a very narrow centre column (568x320): the buttons stacked, whole, pres
 test.describe('a field held to its size by a short window (500x450)', () => {
   test.use({ viewport: { width: 500, height: 450 }, hasTouch: true });
 
+  // Under the field the d-pad is in VS CPU's way: it goes beside the field.
   test('the row along the field’s bottom edge, above the d-pad’s hit area, the DEMO tag top-left, each button pressed by a tap', async ({ page }) => {
     await mockBoardWithReplay(page);
     await open(page);
@@ -433,6 +434,7 @@ test.describe('a field held to its size by a short window (500x450)', () => {
     const l = await titleLayout(page);
     const label = '500x450';
     expectOneRow(l, label);
+    expect(l.primaryPlace, label).toBe('aside');
     expect(actualPlacement(l), label).toBe('field-bottom');
     expectRuleFollowed(l, label);
     expect(inside(l.menu!, l.viewport), label).toBe(true);
@@ -585,9 +587,16 @@ for (const layout of [UNDER_TEXT_LAYOUTS[0], UNDER_TEXT_LAYOUTS[1]]) {
       if (await page.locator('#ranking-list-body').isVisible()) await page.getByRole('button', { name: 'CLOSE', exact: true }).tap();
       await page.clock.runFor(500);
     }
-    // Just under the row: the field, which starts a run as before. (A tap
+    // Around VS CPU, under the row: the menu's own too.
+    const around = [l.menu!.left + 4, l.primary!.top + l.primary!.height / 2] as const;
+    expect(await hitAt(page, ...around)).not.toBe('game-canvas');
+    await press(...around);
+    await runOneTick(page);
+    expect(await status(page)).toBe('title');
+    await expect(page.locator('#versus-select')).toBeHidden();
+    // Just left of the row: the field, which starts a run as before. (A tap
     // still nearer the row is taken as a tap on its nearest button.)
-    const off = [gap[0], l.menu!.bottom + (layout.hasTouch ? 20 : 4)] as const;
+    const off = [l.menu!.left - (layout.hasTouch ? 20 : 4), gap[1]] as const;
     expect(await hitAt(page, ...off)).toBe('game-canvas');
     await press(...off);
     await runOneTick(page);
@@ -602,17 +611,17 @@ for (const layout of [UNDER_TEXT_LAYOUTS[0], UNDER_TEXT_LAYOUTS[1]]) {
 test.describe('the keys', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('Tab goes HOW TO PLAY, RANKING, MODE, each outlined; Enter on each presses it and starts nothing', async ({ page }) => {
+  test('Tab goes HOW TO PLAY, RANKING, MODE, VS CPU, each outlined; Enter on each presses it and starts nothing', async ({ page }) => {
     await mockBoardWithReplay(page);
     await open(page);
     const focused = () => page.evaluate(() => document.activeElement?.id ?? '');
     for (let i = 0; i < 12 && (await focused()) !== 'how-to-play-button'; i++) await page.keyboard.press('Tab');
     const order: string[] = [await focused()];
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       await page.keyboard.press('Tab');
       order.push(await focused());
     }
-    expect(order).toEqual(['how-to-play-button', 'ranking-button', 'difficulty-button']);
+    expect(order).toEqual(['how-to-play-button', 'ranking-button', 'difficulty-button', 'versus-button']);
     const outline = (selector: string) =>
       page.locator(selector).evaluate((el) => {
         const c = getComputedStyle(el);
@@ -656,6 +665,18 @@ test.describe('the keys', () => {
     await page.keyboard.press('Enter');
     await page.clock.runFor(200);
     await expect(toggle(page)).toHaveText('MODE: EASY');
+    expect(await status(page)).toBe('title');
+    expect(await confirms(page)).toBe(0);
+
+    // VS CPU: the level select.
+    for (let i = 0; i < 12 && (await focused()) !== 'versus-button'; i++) await page.keyboard.press('Tab');
+    const versus = await outline('#versus-button');
+    expect(versus.focusVisible).toBe(true);
+    expect(versus.style).not.toBe('none');
+    expect(versus.width).toBeGreaterThan(0);
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(200);
+    await expect(page.locator('#versus-select-panel')).toBeVisible();
     expect(await status(page)).toBe('title');
     expect(await confirms(page)).toBe(0);
   });

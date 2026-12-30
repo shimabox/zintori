@@ -53,6 +53,8 @@ export const messages = {
   'pause.title': same('PAUSED'),
   'pause.resume': same('RESUME'),
   'pause.button': same('PAUSE'),
+  // Leaves a match against the CPU for the Title screen.
+  'pause.toTitle': same('TITLE'),
   // `.key` reads for a keyboard, `.touch` for the on-screen buttons.
   'pause.hint.key': tr('PRESS P OR ESC TO RESUME', 'P か Esc キーで再開'),
   'pause.hint.touch': tr('TAP RESUME TO CONTINUE', 'RESUME を押すと再開'),
@@ -106,8 +108,8 @@ export const messages = {
   // The text of the post POST TO X opens (not drawn on screen): a sentence,
   // so it follows the page's language. `score` is already comma-grouped.
   'share.postText': tr(
-    (stage: number, score: string) => `I scored ${score} and reached stage ${stage} in ZINTORI! #ZINTORI`,
-    (stage: number, score: string) => `ZINTORI で STAGE ${stage} / SCORE ${score} を記録！ #ZINTORI`
+    (stage: number, score: string) => `I scored ${score} and reached stage ${stage} in ZINTORI!\n#ZINTORI`,
+    (stage: number, score: string) => `ZINTORI で STAGE ${stage} / SCORE ${score} を記録！\n#ZINTORI`
   ),
 
   // --- Ranking list ----------------------------------------------------------
@@ -249,6 +251,67 @@ export const messages = {
   'howTo.pause.key': tr('PRESS P OR ESC TO PAUSE', 'P か Esc キーで一時停止'),
   'howTo.pause.touch': tr('TAP PAUSE TO PAUSE', 'PAUSE を押すと一時停止'),
   'howTo.clearMark': same('CLEAR!'),
+
+  // --- VS CPU ----------------------------------------------------------------
+  // Names, buttons and the words over the field stay English on both pages;
+  // rules, results and the strengths' names are translated.
+  'versus.button': same('VS CPU'),
+  'versus.goal': tr('CLAIM HALF THE FIELD FIRST TO WIN', '先に盤面の半分を取ったら勝ち'),
+  'versus.rule.claim': tr('ENCLOSE AN AREA TO CLAIM IT, UP TO 25% AT ONCE', '線で囲むと自分の陣地。1回で25%まで'),
+  'versus.rule.erode': tr('EACH CLAIM WEARS AWAY CPU TERRITORY', '取るたびに、相手の陣地を削れる'),
+  'versus.rule.stop': tr('TOUCH THE LINE THE CPU IS DRAWING TO STOP IT', '相手が引いている線に触って止める'),
+  'versus.level.easy': tr('EASY', 'よわい'),
+  'versus.level.normal': tr('NORMAL', 'ふつう'),
+  'versus.level.hard': tr('HARD', 'つよい'),
+  // Draws are left out while there is none.
+  'versus.tally': tr(
+    (win: number, lose: number, draw: number) => `${win}W ${lose}L${draw ? ` ${draw}D` : ''}`,
+    (win: number, lose: number, draw: number) => `${win}勝 ${lose}敗${draw ? ` ${draw}分` : ''}`
+  ),
+  'versus.noGames': tr('NO GAMES YET', 'まだ対戦なし'),
+  'versus.close': same('CLOSE'),
+  'versus.start': same('START'),
+  'versus.you': same('YOU'),
+  'versus.cpu': same('CPU'),
+  'versus.go': same('START!'),
+  'versus.finish': same('FINISH!'),
+  'versus.max': same('MAX!'),
+  'versus.stopped': tr('STOPPED!', '止めた！'),
+  'versus.payback': tr('PAYBACK!', 'お返し！'),
+  'versus.streak': tr((count: number) => `${count} IN A ROW!`, (count: number) => `${count}回連続！`),
+  'versus.overtake': tr('YOU LEAD!', '逆転！'),
+  'versus.overtaken': tr('OVERTAKEN!', '逆転された！'),
+  'versus.blocked': tr('BLOCKED', '止められた'),
+  'versus.hitByWisp': tr('HIT BY THE WISP', '敵に触られた'),
+  // The line under the field. `.key` reads for a keyboard, `.touch` for the on-screen buttons.
+  'versus.hint.go.key': tr('PRESS AN ARROW KEY TO START', '矢印キーを押すとスタート'),
+  'versus.hint.go.touch': tr('PRESS A DIRECTION TO START', '方向ボタンを押すとスタート'),
+  'versus.hint.draw': tr('MOVE IN FROM THE BORDER TO DRAW A LINE', '枠から内側へ動くと、線を引ける'),
+  'versus.hint.join': tr('REACH THE BORDER OR YOUR TERRITORY TO CLAIM', '枠か自分の陣地までつなぐと、囲んだところが取れる'),
+  'versus.hint.safe': tr('THE CPU CANNOT STOP YOUR NEXT LINE', '次の1本は、相手に止められない'),
+  'versus.result.win': tr('YOU WIN!', '勝ち！'),
+  'versus.result.lose': tr('YOU LOSE', '負け'),
+  'versus.result.draw': tr('DRAW', '引き分け'),
+  'versus.why.win': tr('YOU CLAIMED HALF FIRST', '先に半分を取りました'),
+  'versus.why.lose': tr('THE CPU CLAIMED HALF FIRST', '先に半分を取られました'),
+  'versus.why.time': tr('TIME UP. LARGER TERRITORY WINS', '時間切れ。広いほうの勝ち'),
+  'versus.why.same': tr('TIME UP. SAME SIZE', '時間切れ。同じ広さ'),
+  'versus.stops': tr('CPU LINES STOPPED', '止めた回数'),
+  'versus.stoppedBy': tr('YOUR LINES STOPPED', '止められた回数'),
+  'versus.record': tr((level: string) => `RECORD (${level})`, (level: string) => `これまでの成績（${level}）`),
+  'versus.retry': same('RETRY'),
+  'versus.changeLevel': same('CHANGE LEVEL'),
+  'versus.title': same('TITLE'),
+  'versus.share': same('POST TO X'),
+  // The text of the post POST TO X opens (not drawn on screen). `board` is
+  // the final board as lines of emoji; the marks beside the shares are its
+  // colors, and say whose is which (MARKS in src/versus/share.ts).
+  'versus.postText': tr(
+    (level: string, you: number, cpu: number, board: string) =>
+      `I beat the CPU (${level}) in ZINTORI!\n🟦 ${you}% - ${cpu}% 🟥\n\n${board}\n#ZINTORI`,
+    (level: string, you: number, cpu: number, board: string) =>
+      `ZINTORI の VS CPU（${level}）で勝ちました！\n🟦 ${you}% - ${cpu}% 🟥\n\n${board}\n#ZINTORI`
+  ),
 
   // --- Touch controls --------------------------------------------------------
   'touch.slow': same('SLOW'),

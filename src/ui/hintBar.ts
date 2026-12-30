@@ -49,7 +49,7 @@ export function hintGlowShadow(age: number, reducedMotion: boolean): string {
 }
 
 export interface HintBarFrame {
-  view: HintView<unknown> | null;
+  view: Pick<HintView<unknown>, 'textKey' | 'age' | 'remaining' | 'glow'> | null;
   /** The marker's row, for the line's top/bottom placement. */
   markerY: number;
   /** The field's on-screen width and height (CSS px), for the text size. */

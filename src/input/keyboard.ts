@@ -19,11 +19,15 @@ export class KeyboardInput {
   // Title/StageClear/GameOver transition (see SessionInput.confirm).
   private confirmPending = false;
   // Keys that went down on a focused control (a button, a link, a field):
-  // the key that pressed a button, say. Until the key is released, none of
-  // its later key-downs count either — the auto-repeat of a key held past
-  // the button's own action lands on the page once the button gives the
-  // focus back (blur()), and must not start a run or draw a line.
+  // the key that pressed a button, say — or were down at discardPressed().
+  // Until the key is released, none of its later key-downs count either —
+  // the auto-repeat of a key held past the button's own action lands on the
+  // page once the button gives the focus back (blur()), and must not start a
+  // run or draw a line.
   private heldByControl = new Set<string>();
+  // Keys down that ignoresKeyDown left out. It may let their auto-repeat by
+  // later; only discardPressed() looks at them.
+  private heldIgnored = new Set<string>();
   private target: EventTarget;
   private ignoresKeyDown: (event: Event) => boolean;
 
@@ -35,7 +39,11 @@ export class KeyboardInput {
     this.target = target;
     this.ignoresKeyDown = ignoresKeyDown;
     target.addEventListener('keydown', this.onKeyDown);
-    target.addEventListener('keyup', this.onKeyUp);
+    // Heard on the way down to where the key is let go, before a control
+    // there can stop it (src/ui/ranking.ts's stopKeyPropagation()): a key
+    // pressed on the page and released over a panel is released all the same,
+    // not held on here until it is pressed and released once more.
+    target.addEventListener('keyup', this.onKeyUp, { capture: true });
     target.addEventListener('blur', this.onBlur);
   }
 
@@ -51,6 +59,7 @@ export class KeyboardInput {
     this.pressOrder = [];
     this.confirmPending = false;
     this.heldByControl.clear();
+    this.heldIgnored.clear();
   };
 
   private onKeyDown = (event: Event): void => {
@@ -61,7 +70,10 @@ export class KeyboardInput {
     }
     // Asked first, as before, so its own bookkeeping sees every key-down
     // that reaches the page (src/ui/howToPlay.ts's keepsKeyDown()).
-    if (this.ignoresKeyDown(event)) return;
+    if (this.ignoresKeyDown(event)) {
+      this.heldIgnored.add(code);
+      return;
+    }
     if (this.heldByControl.has(code)) {
       // Still kept from the page's own handling (scrolling on Space).
       if (isTrackedKey(code)) event.preventDefault();
@@ -71,7 +83,10 @@ export class KeyboardInput {
     if (!this.pressed.has(code)) {
       this.pressed.add(code);
       this.pressOrder.push(code);
-      this.confirmPending = true;
+      // The auto-repeat of a key held while the window lost the focus and got
+      // it back (onBlur() let go of it) holds a direction or a draw key
+      // again, but is no press of its own.
+      if (!(event as KeyboardEvent).repeat) this.confirmPending = true;
     }
     // Prevent the page from scrolling on arrow keys / space while playing.
     if (isTrackedKey(code)) {
@@ -83,6 +98,7 @@ export class KeyboardInput {
     const code = (event as KeyboardEvent).code;
     this.pressed.delete(code);
     this.heldByControl.delete(code);
+    this.heldIgnored.delete(code);
     this.pressOrder = this.pressOrder.filter((c) => c !== code);
   };
 
@@ -128,9 +144,23 @@ export class KeyboardInput {
     return { dx, dy, drawHeld, slow, confirm };
   }
 
+  /**
+   * Forgets everything pressed so far: the pending confirm, and every key
+   * still down — one ignoresKeyDown left out too, such as the key that paused
+   * — which counts again only once it is released and pressed afresh (neither
+   * its auto-repeat nor another key-down does before that). For a screen that
+   * must not act on the keys of the one before it.
+   */
+  discardPressed(): void {
+    for (const code of [...this.pressed, ...this.heldIgnored]) this.heldByControl.add(code);
+    this.pressed.clear();
+    this.pressOrder = [];
+    this.confirmPending = false;
+  }
+
   dispose(): void {
     this.target.removeEventListener('keydown', this.onKeyDown);
-    this.target.removeEventListener('keyup', this.onKeyUp);
+    this.target.removeEventListener('keyup', this.onKeyUp, { capture: true });
     this.target.removeEventListener('blur', this.onBlur);
   }
 }

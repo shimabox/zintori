@@ -5,7 +5,7 @@ English | [日本語](README.md)
 [![PLAY NOW](https://img.shields.io/badge/%E2%96%B6_PLAY_NOW-zintori.orukubami.sh-blue?style=flat-square)](https://zintori.orukubami.sh/)
 [![X @shimabox](https://img.shields.io/badge/%40shimabox-000000?style=flat-square&logo=x&logoColor=white)](https://x.com/shimabox)
 
-ZINTORI is a territory-claiming arcade game for the browser. Draw lines across the field to cut off territory, and clear the stage once you have claimed enough of it. Each run has a three-minute time limit.
+ZINTORI is a territory-claiming arcade game for the browser. Draw lines across the field to cut off territory. In single player, you clear a stage once you have claimed enough of it, and each run has a three-minute time limit.
 
 It is an homage to the 1981 arcade game QIX: the mechanics follow the original, and the name and visuals are its own.
 
@@ -20,7 +20,8 @@ The name is pronounced "jin-tori", after 陣取り, the Japanese word for taking
 - **Stages with their own character.** Each of the first 15 stages has its own name and character. From stage 6 in NORMAL, the Wisps speed up as you claim more.
 - **Feedback on every claim.** A split-second pause, glowing lines, sparks and sound effects mark each claim, with music playing throughout the run.
 - **An online top 10.** NORMAL scores compete for the online top 10. Top runs can be watched as replays, and sharing to X adds a card image showing your score.
-- **Nothing to install.** It runs in the browser, on phones too. EASY mode has slower Wisps and more lives.
+- **One on one with the CPU.** `VS CPU` on the title screen is a 60-second fight with the CPU over one field. The first to claim half of it wins, and there are three levels to choose from ([full rules](docs/how-to-play.md#13-vs-cpuコンピューター対戦), in Japanese).
+- **Nothing to install.** It runs in the browser, on phones too. In single player, `MODE: EASY` has slower Wisps and more lives.
 
 ## Play
 
@@ -28,9 +29,11 @@ The name is pronounced "jin-tori", after 陣取り, the Japanese word for taking
 
 The on-screen instructions appear in Japanese when your browser's first language is Japanese, and in English otherwise. Add `?lang=en` or `?lang=ja` to the URL to choose. Sound is off at first; the `SOUND: OFF` button at the top right turns on sound effects and in-game music.
 
-![Title screen. A top-ranked run plays in the background as a demo (tagged DEMO at the lower left). Below the ZINTORI heading are the high score, PRESS ANY KEY OR TAP TO START, and the HOW TO PLAY, RANKING and MODE: NORMAL buttons.](docs/images/readme-title.png)
+![Title screen. A top-ranked run plays in the background as a demo (tagged DEMO at the lower left). Below the ZINTORI heading are the high score, PRESS ANY KEY OR TAP TO START, and the HOW TO PLAY, RANKING and MODE: NORMAL buttons, with the framed VS CPU button under them.](docs/images/readme-title.png)
 
-### Rules in brief
+![A VS CPU match. Your territory is blue and the CPU's is red, and both are in the middle of drawing a line. The purple streak just right of your line is a Wisp. Above the field are YOU 32%, CPU 18% and TIME 0:36.5, and a bar filling with blue from the left and red from the right.](docs/images/versus-playing.png)
+
+### Rules in brief (single player)
 
 - Hold a line key and move off the border to draw a line. When the line reaches the border again, the side without enemies becomes your territory.
 - Reach the stage's goal, 60% to 80% of the field, to clear it.
@@ -46,11 +49,11 @@ The on-screen instructions appear in Japanese when your browser's first language
 | Action | Keys |
 |---|---|
 | Move | Arrow keys / `H` `J` `K` `L` (Vim-style) |
-| Fast line | Hold `X` or `Space` while moving |
-| Slow line (double points) | Hold `Shift` or `Z` while moving |
+| Fast line (single player) | Hold `X` or `Space` while moving |
+| Slow line (single player, double points) | Hold `Shift` or `Z` while moving |
 | Pause / resume | `P` / `Esc` |
 
-On a phone, use the on-screen D-pad with the `FAST` and `SLOW` buttons, and the `PAUSE` button to pause.
+On a phone, use the on-screen D-pad with the `FAST` and `SLOW` buttons (single player only), and the `PAUSE` button to pause.
 
 If the letter keys do nothing, a browser extension such as Vimium or an input method (IME) may be capturing them.
 
