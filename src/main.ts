@@ -129,7 +129,7 @@ import { HintBar } from './ui/hintBar';
 import { HowToPlayUI } from './ui/howToPlay';
 import { TitleMenu, type TitleMenuRect } from './ui/titleMenu';
 import { PauseControl, type PauseContext, type PauseToggle } from './pause';
-import { PauseOverlay } from './ui/pauseOverlay';
+import { PauseOverlay, type PauseView } from './ui/pauseOverlay';
 import { hintArrowDirection, hintMarkShapes, type HintMarkShapes, type ResolvedHintMark } from './render/hintLayer';
 import type { Ember } from './core/patrol';
 import type { GameEvent } from './core/events';
@@ -1682,6 +1682,14 @@ function isSideLayout(): boolean {
   return document.body.dataset.touchLayout === 'side';
 }
 
+// What the pause screen shows, for a run and a match alike. It has a TITLE
+// button only where there is no other (see `titleButton`).
+function currentPauseView(paused: boolean): PauseView | null {
+  if (!paused) return null;
+  if (leaveAsked) return 'leave';
+  return titleButtonPlaced ? 'paused' : 'paused-with-title';
+}
+
 // Shows TITLE and the touch PAUSE button wherever the run or the match can be
 // paused, and while it is.
 function syncPauseButtons(paused: boolean): void {
@@ -1798,6 +1806,7 @@ function enterVersusMode(): void {
   titleMenu.setHidden(true);
   // On a small field the HUD line and the pause screen reach out of it.
   gameRoot.style.overflow = 'visible';
+  pauseOverlay.setGrowsAlone(true);
   hudGauge.style.display = 'none';
   hudLine1.style.color = '';
   screen.textContent = '';
@@ -1821,6 +1830,7 @@ function exitVersusMode(): void {
   discardInput();
   titleMenu.setHidden(false);
   gameRoot.style.overflow = 'hidden';
+  pauseOverlay.setGrowsAlone(false);
   hudGauge.style.display = 'block';
   renderer.resetBoard();
   lastHudKey = '';
@@ -2771,7 +2781,7 @@ function renderFrame(): void {
   syncCanvasPixels();
   if (viewMode === 'versus') {
     const paused = pauseControl.isPaused();
-    pauseOverlay.setView(!paused ? null : leaveAsked ? 'leave' : 'paused-with-title');
+    pauseOverlay.setView(currentPauseView(paused));
     syncPauseButtons(paused);
     versus.render(paused);
     updateBgm();
@@ -2785,10 +2795,9 @@ function renderFrame(): void {
   // reading `activeSession` / `game`.
   const demoEngine = shownTitleDemoEngine();
   const boardGame = drawnBoardGame(boardSources());
-  // The pause screen covers the field while paused. It has a TITLE button only
-  // where there is no other.
+  // The pause screen covers the field while paused.
   const paused = pauseControl.isPaused();
-  const pauseView = !paused ? null : leaveAsked ? 'leave' : titleButtonPlaced ? 'paused' : 'paused-with-title';
+  const pauseView = currentPauseView(paused);
   pauseOverlay.setView(pauseView);
   const unclipped = pauseView === 'leave' || pauseView === 'paused-with-title';
   if (unclipped !== pauseViewUnclipped) {

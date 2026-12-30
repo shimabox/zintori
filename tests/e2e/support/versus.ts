@@ -52,11 +52,13 @@ export async function startFromTitle(page: Page, level: 'easy' | 'normal' | 'har
 }
 
 /**
- * TITLE on the pause screen, then the answer that goes back, once it takes
- * presses. `press` presses the button a selector names (a click unless given).
+ * TITLE while paused, on the pause screen or outside it, whichever there is,
+ * then the answer that goes back, once it takes presses. `press` presses the
+ * button a selector names (a click unless given).
  */
 export async function leaveFromPause(page: Page, press = (selector: string): Promise<void> => page.locator(selector).click()): Promise<void> {
-  await press('#pause-title-button');
+  await expect(page.locator('#pause-title')).toBeVisible();
+  await press((await page.locator('#pause-title-button').isVisible()) ? '#pause-title-button' : '#title-button');
   await page.clock.runFor(LEAVE_CONFIRM_GUARD_MS + 50);
   await press('#leave-title-button');
 }
