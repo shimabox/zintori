@@ -2,6 +2,7 @@
 // page clock (./fakeClock.ts). The match is read through window.__versus__.
 import { expect, type Page } from '@playwright/test';
 import { advanceUntil } from './fakeClock';
+import { LEAVE_CONFIRM_GUARD_MS } from '../../../src/config';
 import type { VersusStartOptions, VersusState } from '../../../src/versus';
 
 export const APP_URL = 'http://localhost:4173/';
@@ -48,6 +49,16 @@ export async function startFromTitle(page: Page, level: 'easy' | 'normal' | 'har
   await page.locator('#versus-start').click();
   await page.clock.runFor(500);
   expect(await versusState(page)).toMatchObject({ phase: 'ready', level });
+}
+
+/**
+ * TITLE on the pause screen, then the answer that goes back, once it takes
+ * presses. `press` presses the button a selector names (a click unless given).
+ */
+export async function leaveFromPause(page: Page, press = (selector: string): Promise<void> => page.locator(selector).click()): Promise<void> {
+  await press('#pause-title-button');
+  await page.clock.runFor(LEAVE_CONFIRM_GUARD_MS + 50);
+  await press('#leave-title-button');
 }
 
 /** The single-player run's status, behind a match too. */

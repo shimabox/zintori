@@ -454,8 +454,15 @@ export const SFX_WISP_SURGE_DURATION = 0.2; // seconds, within 0.25
 export const HUD_WORST_CASE_STATS_TEXT =
   'STAGE 999  SCORE 999999  TO BEST 999999  TIME 3:00.0  10%/90% 80% LEFT  ◆◆◇  x9';
 
+// Where the HUD row holds its buttons (every layout but the touch side one),
+// the HUD font shrinks so that this many ems fit beside them, but never below
+// 10px (main.ts's syncHudFontSize()). The longest stacked line with six-digit
+// scores (src/hudText.ts's hudWorstCaseLines()) is about 19.2em in a
+// monospace font.
+export const HUD_LINE_EM = 20;
+
 // #hud-row's internal flex `gap` (main.ts's getHudRowElement()), between
-// #hud and the mute button. Kept as a constant — like
+// #hud and its buttons. Kept as a constant — like
 // HUD_GAP_PX above — so main.ts's single-line-fit prediction
 // (measureNonHudRowWidth()) stays in sync with the actual CSS value instead
 // of re-deriving it via a live layout measurement that would require the
@@ -1068,7 +1075,20 @@ export const PAUSE_OVERLAY_TITLE_FONT_PX = 28;
 export const PAUSE_OVERLAY_TITLE_FONT_COMPACT_PX = 16;
 export const PAUSE_OVERLAY_HINT_FONT_PX = 13;
 export const PAUSE_OVERLAY_HINT_FONT_COMPACT_PX = 11;
+// The heading of the question whether to go back to the Title screen, which
+// fits the field's width on one line from the narrowest upright phone on.
+export const PAUSE_OVERLAY_LEAVE_FONT_PX = 20;
+export const PAUSE_OVERLAY_LEAVE_FONT_COMPACT_PX = 16;
 export const PAUSE_OVERLAY_COMPACT_BELOW_PX = 200;
+// Going back to the Title screen midway asks first. A press on the question's
+// buttons does nothing for this long (ms, on the page's clock: no tick plays
+// while paused) after it opened, so the second of two quick presses on TITLE
+// answers nothing.
+export const LEAVE_CONFIRM_GUARD_MS = 300;
+// Back on the Title screen, confirms (keys, a tap on the field, the touch
+// buttons) are dropped for this many ticks, so the second of two quick
+// presses does not start a run.
+export const LEAVE_TITLE_GUARD_TICKS = 18;
 
 // Character visibility (docs/plan.md §6 M9 / §12.3): the marker and enemies
 // were all a single 1-cell dot, indistinguishable except by color and hard

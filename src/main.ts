@@ -51,7 +51,7 @@ import type { MissFeedback } from './core/feedback';
 import { fxParams } from './fx/params';
 import { HitStop } from './fx/hitStop';
 import { acceptsModalAction, applyImpactNotices, beginLiveTick, GameOverConfirmGate, RetryHold } from './fx/liveTick';
-import { stepLiveSession, LiveRunTracker, freezeRunSnapshot, keepsInPlayLog } from './retryFlow';
+import { stepLiveSession, abandonLiveRun, LiveRunTracker, freezeRunSnapshot, keepsInPlayLog } from './retryFlow';
 import { ScoreRoll } from './fx/scoreRoll';
 import { loadFxFonts } from './render/fxFonts';
 import {
@@ -61,6 +61,10 @@ import {
   HUD_FONT,
   HUD_TEXT_COLOR,
   HUD_ACCENT_COLOR,
+  PAUSE_BUTTON_MIN_SIZE_PX,
+  LEAVE_CONFIRM_GUARD_MS,
+  LEAVE_TITLE_GUARD_TICKS,
+  HUD_LINE_EM,
   CANVAS_WIDTH,
   CANVAS_HEIGHT,
   MISS_BLINK_INTERVAL_TICKS,
@@ -105,6 +109,7 @@ import {
   floorPercent,
   hudLines,
   hudWorstCaseStatsText,
+  hudWorstCaseLines,
   livesText,
   HUD_SCORE_SLOT,
   HUD_LIVES_SLOT,
@@ -331,6 +336,11 @@ function getCanvasElement(wrap: HTMLDivElement): HTMLCanvasElement {
   return canvas;
 }
 
+/** The HUD's font size: `preferred` (a CSS length), from 10px to 16px. */
+function hudFontSize(preferred: string): string {
+  return `clamp(10px, ${preferred}, 16px)`;
+}
+
 // Get or create the HUD overlay container (stage/score/occupancy/lives/multiplier, §3.3/§6 M1/M4).
 // Holds one, two, or three line elements (see getHudLineElement() below) —
 // never wraps text itself. fitCanvasToViewport() reads this row's *height*
@@ -339,9 +349,10 @@ function getCanvasElement(wrap: HTMLDivElement): HTMLCanvasElement {
 // rather than left to the browser's text wrapping, which would depend on
 // the row's own *width* — itself derived from this row's height — creating
 // a circular width<->height layout dependency between the HUD row and the
-// canvas. The font-size clamp below is overridden only by index.html's
-// narrow-side rule, whose size depends only on window.innerWidth and the
-// touch layout (see updateTouchLayout()).
+// canvas. The font-size clamp below is replaced in bottom mode by
+// syncHudFontSize(), and overridden by index.html's narrow-side rule; both
+// sizes depend only on window.innerWidth and the touch layout (see
+// updateTouchLayout()).
 function getHudElement(row: HTMLDivElement): HTMLDivElement {
   let hud = document.getElementById('hud') as HTMLDivElement | null;
   if (!hud) {
@@ -349,7 +360,7 @@ function getHudElement(row: HTMLDivElement): HTMLDivElement {
     hud.id = 'hud';
     hud.style.color = HUD_TEXT_COLOR;
     hud.style.font = HUD_FONT;
-    hud.style.fontSize = 'clamp(10px, 3.2vw, 16px)';
+    hud.style.fontSize = hudFontSize('3.2vw');
     hud.style.textShadow = `0 0 6px ${HUD_ACCENT_COLOR}`;
     hud.style.pointerEvents = 'none';
     hud.style.userSelect = 'none';
@@ -450,19 +461,20 @@ function getTitleDemoLabelElement(wrap: HTMLDivElement): HTMLDivElement {
   return label;
 }
 
-// Get or create the mute toggle button (docs/plan.md §3.8: "ミュートボタン
-// をHUDに置く"). It lives at the HUD row's right edge in bottom mode and moves
+// Get or create the HUD's buttons: TITLE, which leaves a run midway, and to
+// its right the mute toggle (docs/plan.md §3.8: "ミュートボタン
+// をHUDに置く"). They live at the HUD row's right edge in bottom mode and move
 // into the viewport's fixed top-right corner via #touch-actions-extra in side
-// mode. It remains outside #hud itself (which
-// has pointer-events: none), so it stays clickable/tappable in both locations.
-// The sound toggle's label size in the HUD row (CSS px).
-const SOUND_BUTTON_FONT_PX = 12;
+// mode. They remain outside #hud itself (which
+// has pointer-events: none), so they stay clickable/tappable in both locations.
+// Their label size in the HUD row (CSS px).
+const HUD_BUTTON_FONT_PX = 12;
 
-function getMuteButtonElement(row: HTMLDivElement, onToggle: () => void): HTMLButtonElement {
-  let button = document.getElementById('mute-button') as HTMLButtonElement | null;
+function getHudButtonElement(row: HTMLDivElement, id: string, label: string, onPress: () => void): HTMLButtonElement {
+  let button = document.getElementById(id) as HTMLButtonElement | null;
   if (!button) {
     button = document.createElement('button');
-    button.id = 'mute-button';
+    button.id = id;
     button.type = 'button';
     button.style.flex = '0 0 auto';
     button.style.boxSizing = 'border-box'; // see the min-width reservation below
@@ -470,17 +482,14 @@ function getMuteButtonElement(row: HTMLDivElement, onToggle: () => void): HTMLBu
     button.style.color = HUD_ACCENT_COLOR;
     button.style.background = 'rgba(10, 14, 39, 0.7)';
     button.style.border = `1px solid ${HUD_ACCENT_COLOR}`;
-    // The glow while the sound is off on the live Title screen (index.html's
-    // #mute-button[data-attention='true'], see setMuteButtonAttention()).
-    button.style.setProperty('--sound-glow', HUD_ACCENT_COLOR);
     button.style.borderRadius = '4px';
     button.style.padding = '4px 10px';
     button.style.cursor = 'pointer';
     button.style.pointerEvents = 'auto';
     button.style.userSelect = 'none';
     button.addEventListener('click', (event) => {
-      onToggle();
-      // Return keyboard focus to the game after toggling. Otherwise the
+      onPress();
+      // Return keyboard focus to the game after a press. Otherwise the
       // persistent HUD button remains focused after a click/tap, and Enter
       // on Title/StageClear both confirms the screen and activates the
       // focused button again, silently undoing the mute at the transition.
@@ -493,10 +502,21 @@ function getMuteButtonElement(row: HTMLDivElement, onToggle: () => void): HTMLBu
     // the label is set smaller and tighter, the button keeping the height
     // the 16px label gave it so the row (and with it the field) keeps its
     // size. Side mode sets its own size in the corner (index.html).
-    button.textContent = t('sound.off');
+    button.textContent = label;
     button.style.minHeight = `${button.getBoundingClientRect().height}px`;
-    button.style.fontSize = `${SOUND_BUTTON_FONT_PX}px`;
+    button.style.fontSize = `${HUD_BUTTON_FONT_PX}px`;
     button.style.padding = '4px 4px';
+  }
+  return button;
+}
+
+function getMuteButtonElement(row: HTMLDivElement, onToggle: () => void): HTMLButtonElement {
+  const created = document.getElementById('mute-button') === null;
+  const button = getHudButtonElement(row, 'mute-button', t('sound.off'), onToggle);
+  if (created) {
+    // The glow while the sound is off on the live Title screen (index.html's
+    // #mute-button[data-attention='true'], see setMuteButtonAttention()).
+    button.style.setProperty('--sound-glow', HUD_ACCENT_COLOR);
 
     // Reserve the width of the longer label ("SOUND: OFF") up front; toggleMute()/updateMuteButtonLabel() below
     // swap this button's text between "SOUND: OFF" and "SOUND: ON" without ever
@@ -653,6 +673,14 @@ let titleMenu: TitleMenu;
 // The `?debug` panel once it has mounted (dev builds only), else null.
 let debugPanel: DebugPanelHandle | null = null;
 let muteButton: HTMLButtonElement;
+// TITLE, left of it: shown while a run or a match can be paused and while it
+// is (setTitleButtonShown()). In the HUD row it keeps its place while hidden,
+// so nothing there moves — unless the HUD's longest text does not fit beside
+// it (syncHudRow()): there it has no place at all, and the pause screen has
+// the TITLE button instead.
+let titleButton: HTMLButtonElement;
+let titleButtonShown = false;
+let titleButtonPlaced = true;
 
 // THE PAUSE (src/pause.ts): P / Escape, the touch PAUSE button and the page
 // being hidden pause live play; while paused the fixed-step loop runs no
@@ -661,6 +689,17 @@ let muteButton: HTMLButtonElement;
 // on from the very tick it stopped at.
 const pauseControl = new PauseControl();
 let pauseOverlay: PauseOverlay;
+// The question whether to go back to the Title screen is open, over the
+// paused run, and since when (performance.now()). Any way the run resumes
+// closes it (applyPauseToggle()).
+let leaveAsked = false;
+let leaveAskedAt = 0;
+// The Title screen's ticks still to drop a confirm on after that question was
+// answered with going back (LEAVE_TITLE_GUARD_TICKS).
+let leaveGuardTicks = 0;
+// In single play, the pause screen reaches out of a small field with its two
+// buttons, and #game-root does not clip it.
+let pauseViewUnclipped = false;
 let touchControlsUI: TouchControls;
 
 // REPLAY VIEWING isolates all live-run side effects. While
@@ -992,7 +1031,7 @@ function init(): void {
   }
   // captureFeedback only adds read-only claim/miss notices for the impact
   // feedback below; the run itself (and so its replay) is unchanged.
-  // The page's first run; every later one starts in updateLive()'s onFreshRun.
+  // The page's first run; every later one starts in resetForFreshRun().
   playLogRecorder.startRun();
   gameOverTally.reset();
 
@@ -1058,9 +1097,9 @@ function init(): void {
   const touchControls = document.getElementById('touch-controls');
   if (touchControls) markEnglishOnly(touchControls);
 
-  // Initially appended to #hud-row in this order (hud, then muteButton).
-  // Bottom mode retains that visual order; side mode fixes the mute button in
-  // the viewport's top-right corner via #touch-actions-extra.
+  // Initially appended to #hud-row in this order (hud, then titleButton and
+  // muteButton). Bottom mode retains that visual order; side mode fixes the
+  // two buttons in the viewport's top-right corner via #touch-actions-extra.
   hud = getHudElement(hudRow);
   hudLine1 = getHudLineElement(hud, 'hud-line1');
   hudLine2 = getHudLineElement(hud, 'hud-line2');
@@ -1097,7 +1136,9 @@ function init(): void {
     onResume: () => {
       if (pauseControl.requestResume()) applyPauseToggle('resumed');
     },
-    onTitle: () => versus.exit(),
+    onTitle: askToLeave,
+    onLeave: () => answerLeave('title'),
+    onStay: () => answerLeave('play'),
   });
   gameOverModal = initGameOverModal(canvasWrap, {
     onRetry: () => requestModalAction('retry'),
@@ -1237,6 +1278,7 @@ function init(): void {
     onMusicStart: (track) => music.restart(track),
   });
   titleMenu.setPrimaryButton(versus.getButton());
+  titleButton = getHudButtonElement(hudRow, 'title-button', t('pause.toTitle'), askToLeave);
   muteButton = getMuteButtonElement(hudRow, toggleMute);
   updateMuteButtonLabel();
   // Mobile autoplay restrictions (docs/plan.md §3.8): AudioContext can only
@@ -1518,9 +1560,57 @@ function applyPauseToggle(change: PauseToggle | null): void {
     sfx.setDrawing(false, null);
     stopBgmIfUnwanted();
   } else if (change === 'resumed') {
+    leaveAsked = false;
     lastTime = performance.now();
     accumulator = 0;
   }
+}
+
+// TITLE was pressed: the run stands still, and the question whether to go
+// back to the Title screen opens over it. Nothing where the run cannot be
+// paused, or while the question is already open.
+function askToLeave(): void {
+  if (leaveAsked) return;
+  if (pauseControl.requestPause(pauseContext())) applyPauseToggle('paused');
+  if (!pauseControl.isPaused()) return;
+  leaveAsked = true;
+  leaveAskedAt = performance.now();
+}
+
+// The question's answer. Not taken in its first moments (see
+// LEAVE_CONFIRM_GUARD_MS). Playing on resumes the run as RESUME does.
+function answerLeave(answer: 'title' | 'play'): void {
+  if (!leaveAsked || performance.now() - leaveAskedAt < LEAVE_CONFIRM_GUARD_MS) return;
+  if (answer === 'play') {
+    if (pauseControl.requestResume()) applyPauseToggle('resumed');
+    return;
+  }
+  if (viewMode === 'versus') versus.exit();
+  else abandonRunToTitle();
+  leaveGuardTicks = LEAVE_TITLE_GUARD_TICKS;
+}
+
+// Single play's run given up while it stands still: the Title screen with the
+// next run's board, as after a GAME OVER, and nothing of the run given up left
+// on it — drawn, heard or held down. That run is not kept in the play log nor
+// offered to the ranking: both happen on GAME OVER only.
+function abandonRunToTitle(): void {
+  const left = abandonLiveRun(session, {
+    // A `?seed=` page plays the same board again.
+    nextSeed: runMode === 'normal' ? generateNormalRunSeed : undefined,
+    onFreshRun: resetForFreshRun,
+  });
+  if (!left) return;
+  settleFreshRun(false);
+  renderer.clearEmberDespawnEffects();
+  hudScoreRoll.snap(session.getScore());
+  timeWarningCueTracker.reset();
+  clearHints();
+  if (pauseControl.requestResume()) applyPauseToggle('resumed');
+  sfx.setDrawing(false, null);
+  stopBgmIfUnwanted();
+  // The keys and taps of the run do not start the next one.
+  discardInput();
 }
 
 // The sound toggle reads the current state: SOUND: OFF while muted, SOUND: ON
@@ -1563,13 +1653,41 @@ function updateTouchLayout(): void {
   if (layout === 'side') {
     const extra = document.getElementById('touch-actions-extra');
     if (!extra) return;
-    extra.appendChild(muteButton);
+    extra.append(titleButton, muteButton);
   } else {
-    hudRow.appendChild(muteButton);
+    hudRow.append(titleButton, muteButton);
   }
   // Side mode sets a smaller font on the button (index.html), so its reserved
   // width is measured again for where it now is.
   reserveMuteButtonWidth(muteButton);
+}
+
+// Shows TITLE (see `titleButton`). A no-op unless that changes.
+function setTitleButtonShown(shown: boolean): void {
+  if (shown === titleButtonShown) return;
+  titleButtonShown = shown;
+  applyTitleButtonStyle();
+  if (!shown && document.activeElement === titleButton) titleButton.blur();
+}
+
+// Hidden, TITLE keeps its place in the HUD row, and takes none in side mode's
+// corner, where the Title menu goes around whatever stands there.
+function applyTitleButtonStyle(): void {
+  const takesRoom = titleButtonPlaced && (titleButtonShown || !isSideLayout());
+  titleButton.style.display = takesRoom ? '' : 'none';
+  titleButton.style.visibility = titleButtonShown ? '' : 'hidden';
+}
+
+function isSideLayout(): boolean {
+  return document.body.dataset.touchLayout === 'side';
+}
+
+// Shows TITLE and the touch PAUSE button wherever the run or the match can be
+// paused, and while it is.
+function syncPauseButtons(paused: boolean): void {
+  const shown = paused || PauseControl.canPause(pauseContext());
+  setTitleButtonShown(shown);
+  touchControlsUI.setPauseButtonShown(shown);
 }
 
 // The modal's buttons: only meaningful while the live run is on GAME OVER.
@@ -1630,11 +1748,8 @@ function enterReplayMode(engine: ReplayEngine): void {
   renderer.resetBoard();
   multiplierEmphasis.reset();
   renderMultiplierFx(null);
-  // No hints over a replay; what the live run has seen stays as it is.
-  hintDirector.reset();
-  hintBar.hide();
-  lastHintMarks = null;
-  renderer.setHintMarks(null);
+  // No hints over a replay.
+  clearHints();
   // Force the next renderFrame() to rewrite the HUD/screen text (they were
   // last written for the live session and must not be left stale).
   lastHudKey = '';
@@ -1655,6 +1770,15 @@ function exitReplayMode(): void {
   lastHudKey = '';
   lastGaugeKey = '';
   lastScreenText = null;
+}
+
+// Takes the hint on screen and those waiting away at once: the line, its mark
+// on the field and the glow of a touch button. What has been seen stays seen.
+function clearHints(): void {
+  hintDirector.reset();
+  hintBar.hide();
+  lastHintMarks = null;
+  renderer.setHintMarks(null);
 }
 
 // Forgets every key and finger still down, for a screen that must not act on
@@ -1721,7 +1845,7 @@ function predictCanvasScale(hudRowHeightPx: number): number {
   return Math.min(availW / CANVAS_WIDTH, availH / CANVAS_HEIGHT);
 }
 
-// The width hudRow's non-#hud children (the mute button and — only when
+// The width hudRow's non-#hud children (TITLE, the mute button and — only when
 // `?debug` mounted it, see init() — the DEBUG badge) plus #hud-row's own flex
 // gaps between them all take up, regardless of hudRow's own width. Sums
 // *every* current child of hudRow except #hud itself, rather than naming each
@@ -1731,7 +1855,7 @@ function predictCanvasScale(hudRowHeightPx: number): number {
 // too, with no further changes needed here. Safe to measure each child at
 // *whatever* width it currently happens to be rendered at, regardless of
 // hudRow's own current width: every non-#hud child sets `flex: 0 0 auto`
-// (getMuteButtonElement()/debug/panel.ts's buildDebugBadge()), so none of
+// (getHudButtonElement()/debug/panel.ts's buildDebugBadge()), so none of
 // them stretch or shrink to fit hudRow — no need to actually lay hudRow out
 // at a candidate width first.
 function measureNonHudRowWidth(): number {
@@ -1747,9 +1871,9 @@ function measureNonHudRowWidth(): number {
 
 // The natural (unclipped) on-screen width of the single-line HUD text at
 // #hud's *current* font-size — itself a function of window.innerWidth and the
-// touch layout alone (the clamp(10px, 3.2vw, 16px) in getHudElement(), or the
-// narrow-side size set by updateTouchLayout(), which fitCanvasToViewport()
-// runs first), never of hudRow's own width, so this is safe to measure
+// touch layout alone (syncHudFontSize(), or the
+// narrow-side size set by updateTouchLayout(), both of which
+// fitCanvasToViewport() runs first), never of hudRow's own width, so this is safe to measure
 // before hudRow has been sized for real.
 // Combines config.ts's HUD_WORST_CASE_STATS_TEXT (a deliberately generous
 // worst-case STAGE/SCORE/HI/TIME/OCCUPANCY/LIVES/xN digit budget — see that
@@ -1767,12 +1891,17 @@ function measureNonHudRowWidth(): number {
 function measureRequiredSingleLineWidth(): number {
   const difficulty = currentSession().getDifficulty();
   const modePrefix = resolveHudModePrefix(runMode, { seededRunSeed, difficulty });
+  return measureHudTextWidth(`${modePrefix}${hudWorstCaseStatsText(initialLivesFor(difficulty))}`);
+}
+
+// The width `text` takes on one HUD line.
+function measureHudTextWidth(text: string): number {
   const probe = document.createElement('span');
   probe.style.position = 'absolute';
   probe.style.visibility = 'hidden';
   probe.style.whiteSpace = 'nowrap';
   probe.style.font = window.getComputedStyle(hud).font;
-  probe.textContent = `${modePrefix}${hudWorstCaseStatsText(initialLivesFor(difficulty))}`;
+  probe.textContent = text;
   // Measured in the HUD's own language: on a Japanese page, <body> would hand
   // the probe `lang="ja"`, whose generic monospace may be another face with
   // another width than the HUD's (src/ui/sentenceFont.ts).
@@ -1848,6 +1977,70 @@ function updateHudMode(): void {
   hudLine3.style.display = twoLine ? 'block' : 'none';
   lastHudKey = '';
   updateHud();
+}
+
+// The HUD's font size in bottom mode: as large as the page's width asks for,
+// but no larger than lets the stacked lines' longest text (HUD_LINE_EM) stand
+// beside the row's two buttons on a page as wide as the field. Side mode's row
+// has no buttons in it.
+function syncHudFontSize(): void {
+  let preferred = '3.2vw';
+  if (!isSideLayout()) {
+    const buttons = [titleButton, muteButton].reduce((sum, el) => sum + el.getBoundingClientRect().width + HUD_ROW_GAP_PX, 0);
+    preferred = `min(3.2vw, (100vw - ${buttons}px) / ${HUD_LINE_EM})`;
+  }
+  const size = hudFontSize(preferred);
+  if (hud.style.fontSize !== size) hud.style.fontSize = size;
+}
+
+// Whether the longest HUD text of this page and difficulty stands whole beside
+// TITLE, in the line mode just decided. One line does wherever it was chosen
+// (wouldSingleLineFit()). It goes by the page's size, its `?seed=` and the
+// difficulty, never by how the run stands, so TITLE keeps or lacks its place
+// for the whole run; and the row's height, and with it the field's size, is
+// the same either way.
+function hudFitsBesideTitle(): boolean {
+  const cssWidth = Math.floor(CANVAS_WIDTH * predictCanvasScale(hudRow.offsetHeight));
+  // A match's row may be wider than the field (fitCanvasToViewport()).
+  if (viewMode === 'versus') return matchHudRowWidth() <= Math.max(cssWidth, gameRoot.clientWidth);
+  if (!hudTwoLineMode) return true;
+  const difficulty = currentSession().getDifficulty();
+  const lines = hudWorstCaseLines(resolveHudModePrefix(runMode, { seededRunSeed, difficulty }), initialLivesFor(difficulty));
+  return Math.max(...lines.map(measureHudTextWidth)) <= cssWidth - measureNonHudRowWidth();
+}
+
+// The width a match's one HUD line needs of the row, with the row's buttons.
+function matchHudRowWidth(): number {
+  return Math.ceil(versus.getHudWidth()) + measureNonHudRowWidth();
+}
+
+// Whether a match's HUD line, which reaches to the right past a small field in
+// side mode, as laid out now, stays off PAUSE with TITLE in the corner: it
+// ends before it or runs below it. Single play's lines are never wider than
+// the field.
+function matchHudClearsCorner(): boolean {
+  if (viewMode !== 'versus') return true;
+  const row = hudRow.getBoundingClientRect();
+  titleButton.style.display = '';
+  const title = titleButton.getBoundingClientRect();
+  applyTitleButtonStyle();
+  return (
+    row.right <= title.left - HUD_ROW_GAP_PX - PAUSE_BUTTON_MIN_SIZE_PX || row.top >= title.top + PAUSE_BUTTON_MIN_SIZE_PX
+  );
+}
+
+// Gives TITLE its place in the HUD row, or none (see `titleButton`), and
+// decides the HUD's font size and line mode with it. In side mode's corner,
+// where nothing else depends on it, that is decided once the row is laid out
+// (fitCanvasToViewport()).
+function syncHudRow(): void {
+  titleButtonPlaced = true;
+  applyTitleButtonStyle();
+  syncHudFontSize();
+  updateHudMode();
+  if (isSideLayout()) return;
+  titleButtonPlaced = hudFitsBesideTitle();
+  applyTitleButtonStyle();
 }
 
 // Write the HUD text, skipping the DOM write when nothing displayed has
@@ -2043,11 +2236,11 @@ function renderMultiplierFx(frame: FxFrame | null): void {
 // oscillate either, despite now itself depending on a *predicted* width).
 function fitCanvasToViewport(): void {
   updateTouchLayout();
-  // Resolve the HUD's line mode (and, if it just changed, its DOM content)
-  // before measuring hudRow's real height below, so a mode flip's new line
-  // count is already reflected in that measurement rather than lagging a
-  // frame behind.
-  updateHudMode();
+  // Resolve the HUD's font size and line mode (and, if it just changed, its
+  // DOM content) before measuring hudRow's real height below, so a mode flip's
+  // new line count is already reflected in that measurement rather than
+  // lagging a frame behind.
+  syncHudRow();
 
   const hudRowHeight = hudRow.offsetHeight;
   const scale = predictCanvasScale(hudRowHeight);
@@ -2080,11 +2273,15 @@ function fitCanvasToViewport(): void {
   // A match's one line may need more than a small field's width: its row then
   // reaches past the field, to both sides in a bottom layout and only to the
   // right, away from the d-pad, in a side one.
-  const matchHudWidth = viewMode === 'versus' ? Math.ceil(versus.getHudWidth()) + measureNonHudRowWidth() : 0;
-  const side = document.body.dataset.touchLayout === 'side';
+  const matchHudWidth = viewMode === 'versus' ? matchHudRowWidth() : 0;
+  const side = isSideLayout();
   const hudRowWidth = Math.max(cssWidth, side ? matchHudWidth : Math.min(matchHudWidth, gameRoot.clientWidth));
   hudRow.style.width = `${hudRowWidth}px`;
   hudRow.style.marginLeft = side ? `${hudRowWidth - cssWidth}px` : '';
+  if (side) {
+    titleButtonPlaced = matchHudClearsCorner();
+    applyTitleButtonStyle();
+  }
   // The Title menu is placed last, against the field and the page as they now are.
   titleMenu?.layout();
 }
@@ -2197,6 +2394,33 @@ function updateReplay(): void {
   }
 }
 
+// A fresh run begins (the session is back on Title, resetToFreshRun() just
+// ran): the recorder, claims and run id (see `runTracker`), every impact
+// effect and hold, and the best this run is chasing (the high score already
+// includes the run before it).
+function resetForFreshRun(): void {
+  runTracker.startFreshRun();
+  playLogRecorder.startRun();
+  gameOverTally.reset();
+  gameOverResult.stop();
+  hitStop.clear();
+  fx.reset();
+  renderer.resetBoard();
+  multiplierEmphasis.reset();
+  stageResultTally.reset();
+  stageResultCounter.clear();
+  runBestAtStart = session.getHighScore();
+}
+
+// After it: what the last GAME OVER screen asked for or suggested is done
+// with. `lightModeToggle`: the Title screen's MODE toggle is lit.
+function settleFreshRun(lightModeToggle: boolean): void {
+  modalAction = null;
+  difficultyToggle.setAttention(lightModeToggle);
+  easySuggested = false;
+  easyPromptShown = false;
+}
+
 // One live-play tick.
 function updateLive(): void {
   // Impact feedback first (src/fx/liveTick.ts): the effects age even while
@@ -2235,7 +2459,10 @@ function updateLive(): void {
   // is dropped (not kept for later), so the key or tap that closed it does
   // not also start a run. Counted every tick.
   const panelsDropConfirm = [howToPlay.dropsConfirm(), versus.dropsConfirm()].includes(true);
-  if (panelsDropConfirm && input.confirm) input = { ...input, confirm: false };
+  // The same for a few ticks after a run or a match was left midway.
+  const leaveDropsConfirm = leaveGuardTicks > 0;
+  if (leaveDropsConfirm) leaveGuardTicks--;
+  if ((panelsDropConfirm || leaveDropsConfirm) && input.confirm) input = { ...input, confirm: false };
   // PLAY WITH HINTS: a confirm on the Title screen, as if pressed there.
   if (titleStartRequested) {
     titleStartRequested = false;
@@ -2270,33 +2497,14 @@ function updateLive(): void {
   // the Title screen is never drawn (src/retryFlow.ts).
   const step = stepLiveSession(session, input, {
     retry: modalAction !== 'title',
-    // A fresh run begins (GAME OVER -> Title, resetToFreshRun() just ran):
-    // the recorder, claims and run id (see `runTracker`), every impact effect
-    // and hold, and the best this run is chasing (the high score already
-    // includes the run that just ended).
-    onFreshRun: () => {
-      runTracker.startFreshRun();
-      playLogRecorder.startRun();
-      gameOverTally.reset();
-      gameOverResult.stop();
-      hitStop.clear();
-      fx.reset();
-      renderer.resetBoard();
-      multiplierEmphasis.reset();
-      stageResultTally.reset();
-      stageResultCounter.clear();
-      runBestAtStart = session.getHighScore();
-    },
+    onFreshRun: resetForFreshRun,
   });
   if (step.freshRun) {
-    modalAction = null;
     // Back on the Title screen from a GAME OVER that showed the EASY
     // suggestion: the MODE toggle is lit. A retry went straight into a run,
     // and a GAME OVER left before the suggestion appeared never showed it:
     // nothing.
-    difficultyToggle.setAttention(easyPromptShown && !step.retried);
-    easySuggested = false;
-    easyPromptShown = false;
+    settleFreshRun(easyPromptShown && !step.retried);
   } else if (statusBeforeThisTick === 'stageclear' && session.getStage() !== stageBeforeThisTick) {
     // The next stage's board replaces this one: drop the effects tied to the
     // old board. SPLIT! and the travelling multiplier keep running.
@@ -2563,8 +2771,8 @@ function renderFrame(): void {
   syncCanvasPixels();
   if (viewMode === 'versus') {
     const paused = pauseControl.isPaused();
-    pauseOverlay.setShown(paused, true);
-    touchControlsUI.setPauseButtonShown(paused || PauseControl.canPause(pauseContext()));
+    pauseOverlay.setView(!paused ? null : leaveAsked ? 'leave' : 'paused-with-title');
+    syncPauseButtons(paused);
     versus.render(paused);
     updateBgm();
     return;
@@ -2577,11 +2785,17 @@ function renderFrame(): void {
   // reading `activeSession` / `game`.
   const demoEngine = shownTitleDemoEngine();
   const boardGame = drawnBoardGame(boardSources());
-  // The pause screen covers the field while paused; the touch PAUSE button
-  // shows wherever the run can be paused, and while it is.
+  // The pause screen covers the field while paused. It has a TITLE button only
+  // where there is no other.
   const paused = pauseControl.isPaused();
-  pauseOverlay.setShown(paused);
-  touchControlsUI.setPauseButtonShown(paused || PauseControl.canPause(pauseContext()));
+  const pauseView = !paused ? null : leaveAsked ? 'leave' : titleButtonPlaced ? 'paused' : 'paused-with-title';
+  pauseOverlay.setView(pauseView);
+  const unclipped = pauseView === 'leave' || pauseView === 'paused-with-title';
+  if (unclipped !== pauseViewUnclipped) {
+    pauseViewUnclipped = unclipped;
+    gameRoot.style.overflow = unclipped ? 'visible' : 'hidden';
+  }
+  syncPauseButtons(paused);
   const graceTicks = boardGame.getGraceTicks();
   // Miss feedback (docs/plan.md §6 M5): blink the marker off every other
   // MISS_BLINK_INTERVAL_TICKS-tick window for as long as the post-miss grace

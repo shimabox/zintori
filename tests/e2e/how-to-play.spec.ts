@@ -41,7 +41,7 @@ const LINES = {
 const TOUCH_FIRST_LINE = { 'en-US': 'HOLD FAST AND MOVE TO DRAW A LINE', 'ja-JP': 'FAST を押しながら動くと線が引ける' } as const;
 const GOAL = {
   'en-US': 'FILL UP TO THE GOAL % TO CLEAR. ONE RUN IS 3 MINUTES',
-  'ja-JP': '目標の % まで囲むとクリア。1 プレイは 3 分',
+  'ja-JP': '目標の % まで囲むとクリア。1 プレイは 3 分。',
 } as const;
 // The line below the goal on how to pause, per input.
 const PAUSE_LINE = {

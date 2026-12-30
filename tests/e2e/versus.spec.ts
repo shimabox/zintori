@@ -9,7 +9,7 @@ import { HUD_TIME_WARNING_COLOR } from '../../src/config';
 import type { PlayLogFile } from '../../src/playLog/record';
 import { COLOR_STOPPED, COLOR_TEXT } from '../../src/versus/view/theme';
 import { advanceUntil } from './support/fakeClock';
-import { mockApi, openTitle, runStatus, startFromTitle, startVersus, untilPhase, versusState } from './support/versus';
+import { leaveFromPause, mockApi, openTitle, runStatus, startFromTitle, startVersus, untilPhase, versusState } from './support/versus';
 
 const FRAME_MS = 16;
 /** Past the ticks in which no press on the result retries (RETRY_GUARD_TICKS). */
@@ -363,7 +363,7 @@ test('the images of a match are kept from the level select on, and none on the T
   await page.keyboard.press('KeyP');
   await page.clock.runFor(100);
   const inMatch = await held();
-  await page.locator('#pause-title-button').click();
+  await leaveFromPause(page);
   await page.clock.runFor(100);
   const onTitle = await held();
   expect(inMatch).toBeGreaterThan(onTitle + 1_000_000);
@@ -470,7 +470,7 @@ test.describe('paused', () => {
       expect((await versusState(page))!.tick).toBe(tick);
       if (keys === 'a key pressed') await page.keyboard.press('Space');
       if (keys === 'a key held') await page.keyboard.down('Space');
-      await page.locator('#pause-title-button').click();
+      await leaveFromPause(page);
       await page.clock.runFor(500);
       await expect(page.locator('#pause-overlay')).toBeHidden();
       expect(await runStatus(page)).toBe('title');
@@ -489,7 +489,7 @@ test.describe('paused', () => {
       await page.keyboard.down(key);
       await page.clock.runFor(100);
       await expect(page.locator('#pause-overlay')).toBeVisible();
-      await page.locator('#pause-title-button').click();
+      await leaveFromPause(page);
       expect(await versusState(page)).toBeNull();
       // Down again without an up in between is what a held key sends.
       for (let i = 0; i < 10; i++) {
@@ -540,7 +540,7 @@ test.describe('paused', () => {
         await page.keyboard.down('KeyP');
         await page.clock.runFor(100);
         await expect(page.locator('#pause-overlay')).toBeVisible();
-        await page.locator('#pause-title-button').click();
+        await leaveFromPause(page);
         await page.clock.runFor(100);
         expect(await versusState(page)).toBeNull();
         expect(await runStatus(page)).toBe('title');

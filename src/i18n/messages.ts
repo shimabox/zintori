@@ -6,7 +6,10 @@
 // (`same(en)`): the HUD's width budget is counted in English characters, the
 // clear screen's rows line up in a monospace face and the effects are drawn
 // in the bundled Latin display face, so those keep their shape whatever the
-// device's Japanese fonts look like.
+// device's Japanese fonts look like. The one exception among the buttons is
+// the question before leaving for the Title screen (`leave.*`): its two
+// buttons are the answers to a Japanese sentence, and losing the run by
+// misreading one of them cannot be undone.
 //
 // A value is a string, or a function of the values it shows. Both languages
 // of one key take the same arguments.
@@ -53,11 +56,17 @@ export const messages = {
   'pause.title': same('PAUSED'),
   'pause.resume': same('RESUME'),
   'pause.button': same('PAUSE'),
-  // Leaves a match against the CPU for the Title screen.
+  // Asks whether to go back to the Title screen, during play and on the pause screen.
   'pause.toTitle': same('TITLE'),
   // `.key` reads for a keyboard, `.touch` for the on-screen buttons.
   'pause.hint.key': tr('PRESS P OR ESC TO RESUME', 'P か Esc キーで再開'),
   'pause.hint.touch': tr('TAP RESUME TO CONTINUE', 'RESUME を押すと再開'),
+  // The question before a run or a match is left midway. Its buttons answer
+  // the heading, so they are translated with it, unlike every other button.
+  // The zero-width space is where the heading may break on a small field.
+  'leave.heading': tr('BACK TO TITLE?', 'タイトルに\u200b戻りますか？'),
+  'leave.title': tr('TITLE', '戻る'),
+  'leave.resume': tr('RESUME', '続ける'),
 
   // --- HUD -------------------------------------------------------------------
   'hud.stage': same((stage: number) => `STAGE ${stage}`),
@@ -172,11 +181,11 @@ export const messages = {
   ),
   'submit.queueFull': tr(
     'VERIFICATION QUEUE IS FULL RIGHT NOW — WAIT A MOMENT, THEN SUBMIT AGAIN.',
-    '検証待ちがいっぱいです。少し待ってから、もう一度送信してください'
+    '検証待ちがいっぱいです。少し待ってから、もう一度送信してください。'
   ),
   'submit.rateLimited': tr(
     'TOO MANY SUBMISSIONS THIS HOUR — WAIT FOR THE RATE LIMIT TO RESET, THEN SUBMIT AGAIN.',
-    'この 1 時間の投稿が上限に達しました。時間をおいて、もう一度送信してください'
+    'この 1 時間の投稿が上限に達しました。時間をおいて、もう一度送信してください。'
   ),
   'submit.notAccepted': tr('NOT ACCEPTED.', '受け付けられませんでした'),
   // `error` is the server's own (English) reason, shown as it came.
@@ -184,10 +193,10 @@ export const messages = {
     (error: string) => `NOT ACCEPTED (${error}).`,
     (error: string) => `受け付けられませんでした（${error}）`
   ),
-  'submit.failed': tr('SUBMIT FAILED — YOU CAN TRY AGAIN.', '送信に失敗しました。もう一度試せます'),
+  'submit.failed': tr('SUBMIT FAILED — YOU CAN TRY AGAIN.', '送信に失敗しました。もう一度試せます。'),
   'submit.tooManyClaims': tr(
     (claims: number, max: number) => `TOO MANY AREA CLAIMS TO VERIFY (${claims} > ${max}) — THIS RUN CANNOT BE RANKED.`,
-    (claims: number, max: number) => `確定の回数が多すぎて検証できません（${claims} > ${max}）。このプレイはランキングに載せられません`
+    (claims: number, max: number) => `確定の回数が多すぎて検証できません（${claims} > ${max}）。このプレイはランキングに載せられません。`
   ),
 
   // --- Effects ---------------------------------------------------------------
@@ -247,7 +256,7 @@ export const messages = {
   'howTo.close': tr('REACH THE BORDER AGAIN TO CLAIM THE AREA', '線を枠までつなぐと陣地になる'),
   'howTo.side': tr('YOU GET THE SIDE WITHOUT ENEMIES', '敵のいない側が自分の陣地'),
   'howTo.split': tr('SPLIT THE WISPS TO CLEAR AT ONCE', 'ウィスプを切り分けると一発クリア'),
-  'howTo.goal': tr('FILL UP TO THE GOAL % TO CLEAR. ONE RUN IS 3 MINUTES', '目標の % まで囲むとクリア。1 プレイは 3 分'),
+  'howTo.goal': tr('FILL UP TO THE GOAL % TO CLEAR. ONE RUN IS 3 MINUTES', '目標の % まで囲むとクリア。1 プレイは 3 分。'),
   'howTo.pause.key': tr('PRESS P OR ESC TO PAUSE', 'P か Esc キーで一時停止'),
   'howTo.pause.touch': tr('TAP PAUSE TO PAUSE', 'PAUSE を押すと一時停止'),
   'howTo.clearMark': same('CLEAR!'),
@@ -257,7 +266,7 @@ export const messages = {
   // rules, results and the strengths' names are translated.
   'versus.button': same('VS CPU'),
   'versus.goal': tr('CLAIM HALF THE FIELD FIRST TO WIN', '先に盤面の半分を取ったら勝ち'),
-  'versus.rule.claim': tr('ENCLOSE AN AREA TO CLAIM IT, UP TO 25% AT ONCE', '線で囲むと自分の陣地。1回で25%まで'),
+  'versus.rule.claim': tr('ENCLOSE AN AREA TO CLAIM IT, UP TO 25% AT ONCE', '線で囲むと自分の陣地。1回で25%まで。'),
   'versus.rule.erode': tr('EACH CLAIM WEARS AWAY CPU TERRITORY', '取るたびに、相手の陣地を削れる'),
   'versus.rule.stop': tr('TOUCH THE LINE THE CPU IS DRAWING TO STOP IT', '相手が引いている線に触って止める'),
   'versus.level.easy': tr('EASY', 'よわい'),
@@ -294,8 +303,8 @@ export const messages = {
   'versus.result.draw': tr('DRAW', '引き分け'),
   'versus.why.win': tr('YOU CLAIMED HALF FIRST', '先に半分を取りました'),
   'versus.why.lose': tr('THE CPU CLAIMED HALF FIRST', '先に半分を取られました'),
-  'versus.why.time': tr('TIME UP. LARGER TERRITORY WINS', '時間切れ。広いほうの勝ち'),
-  'versus.why.same': tr('TIME UP. SAME SIZE', '時間切れ。同じ広さ'),
+  'versus.why.time': tr('TIME UP. LARGER TERRITORY WINS', '時間切れ。広いほうの勝ち。'),
+  'versus.why.same': tr('TIME UP. SAME SIZE', '時間切れ。同じ広さ。'),
   'versus.stops': tr('CPU LINES STOPPED', '止めた回数'),
   'versus.stoppedBy': tr('YOUR LINES STOPPED', '止められた回数'),
   'versus.record': tr((level: string) => `RECORD (${level})`, (level: string) => `これまでの成績（${level}）`),

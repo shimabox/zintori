@@ -10,6 +10,7 @@ import {
   HUD_LIVES_SLOT,
   MultiplierEmphasis,
   hudWorstCaseStatsText,
+  hudWorstCaseLines,
 } from './hudText';
 import { EASY_INITIAL_LIVES, HUD_WORST_CASE_STATS_TEXT, INITIAL_LIVES } from './config';
 
@@ -38,6 +39,23 @@ describe('occupancy and lives', () => {
     const easy = hudWorstCaseStatsText(EASY_INITIAL_LIVES);
     expect(easy).toBe(HUD_WORST_CASE_STATS_TEXT.replace('◆◆◇', '◆◆◆◆◇'));
     expect(easy.length).toBe(HUD_WORST_CASE_STATS_TEXT.length + EASY_INITIAL_LIVES - INITIAL_LIVES);
+  });
+
+  it('gives the longest text of each stacked line, with the digits of the one-line text', () => {
+    expect(hudWorstCaseLines('', INITIAL_LIVES)).toEqual([
+      'STAGE 999  SCORE 999999  HI 999999',
+      '10%/90% 80% LEFT  ◆◆◇  x9',
+      'TIME 3:00.0  TO BEST 999999',
+    ]);
+    for (const line of hudWorstCaseLines('', INITIAL_LIVES).flatMap((text) => text.split('  ').filter((part) => !part.startsWith('HI')))) {
+      expect(HUD_WORST_CASE_STATS_TEXT).toContain(line);
+    }
+    // A run with a mode prefix shows no goal beside TIME.
+    expect(hudWorstCaseLines('EASY  SEED 4294967295  ', EASY_INITIAL_LIVES)).toEqual([
+      'STAGE 999  SCORE 999999  HI 999999',
+      '10%/90% 80% LEFT  ◆◆◆◆◇  x9',
+      'EASY  SEED 4294967295  TIME 3:00.0',
+    ]);
   });
 
   it('draws one mark per life slot', () => {

@@ -83,12 +83,12 @@ async function layoutAt(
 
 // `singleLine` is the English page's own choice, checked so the cases keep
 // straddling the point where the one-line HUD stops fitting: measured at a
-// width of 792 (800 tall) and a height of 628 (1100 wide), 5px from each case.
+// width of 846 (800 tall) and a height of 669 (1100 wide), 5px from each case.
 const CASES = [
-  { name: '787x800 (just too narrow for one line)', viewport: { width: 787, height: 800 }, hasTouch: false, singleLine: false },
-  { name: '797x800 (just wide enough for one line)', viewport: { width: 797, height: 800 }, hasTouch: false, singleLine: true },
-  { name: '1100x623 (just too short for one line)', viewport: { width: 1100, height: 623 }, hasTouch: false, singleLine: false },
-  { name: '1100x633 (just tall enough for one line)', viewport: { width: 1100, height: 633 }, hasTouch: false, singleLine: true },
+  { name: '841x800 (just too narrow for one line)', viewport: { width: 841, height: 800 }, hasTouch: false, singleLine: false },
+  { name: '851x800 (just wide enough for one line)', viewport: { width: 851, height: 800 }, hasTouch: false, singleLine: true },
+  { name: '1100x664 (just too short for one line)', viewport: { width: 1100, height: 664 }, hasTouch: false, singleLine: false },
+  { name: '1100x674 (just tall enough for one line)', viewport: { width: 1100, height: 674 }, hasTouch: false, singleLine: true },
   { name: '1280x800', viewport: { width: 1280, height: 800 }, hasTouch: false, singleLine: true },
   { name: '390x844 touch', viewport: { width: 390, height: 844 }, hasTouch: true, singleLine: false },
   { name: '844x390 touch', viewport: { width: 844, height: 390 }, hasTouch: true, singleLine: false },

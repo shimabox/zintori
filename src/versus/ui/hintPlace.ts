@@ -23,7 +23,7 @@ const GAP_PX = 4;
 /** Between the two lines beside the field. */
 const LINE_GAP_PX = 4;
 /** What the line keeps off, where it is shown. */
-const KEEP_OFF = '#touch-dpad, #touch-draw-buttons, #pause-button, #mute-button, #versus-hud, #versus-gauge';
+const KEEP_OFF = '#touch-dpad, #touch-draw-buttons, #pause-button, #title-button, #mute-button, #versus-hud, #versus-gauge';
 
 type Size = Pick<DOMRect, 'width' | 'height'>;
 type Edges = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;

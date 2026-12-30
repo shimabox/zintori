@@ -187,16 +187,17 @@
         }
       }
 
+      body[data-touch-layout='side'] #title-button,
       body[data-touch-layout='side'] #mute-button {
         font-size: 11px !important;
         padding: 2px 8px !important;
-        /* Not the HUD row's height (src/main.ts's getMuteButtonElement()). */
+        /* Not the HUD row's height (src/main.ts's getHudButtonElement()). */
         min-height: 0 !important;
         line-height: 1.4;
       }
 
-      /* Side mode: the PAUSE button sits left of MUTE, top-aligned and out of
-         the row's flow, so the taller button never moves MUTE. */
+      /* Side mode: the PAUSE button sits left of TITLE, top-aligned and out of
+         the row's flow, so the taller button never moves TITLE and MUTE. */
       body[data-touch-layout='side'] #pause-button {
         position: absolute;
         top: 0;

@@ -125,7 +125,7 @@ test.describe('Pixel 5 landscape touch layout', () => {
       await page
         .locator('#hud-row > *')
         .evaluateAll((children) => children.map((child) => child.id))
-    ).toEqual(['hud', 'mute-button']);
+    ).toEqual(['hud', 'title-button', 'mute-button']);
 
     await page.setViewportSize({ width: 802, height: 293 });
     await expectLayout(page, 'side');
@@ -150,7 +150,7 @@ test.describe('Pixel 5 portrait touch layout', () => {
       hudChildren: [...document.querySelector('#hud-row')!.children].map((child) => child.id),
     }));
     expect(positions.controlsTop).toBeGreaterThanOrEqual(positions.canvasBottom);
-    expect(positions.hudChildren).toEqual(['hud', 'mute-button']);
+    expect(positions.hudChildren).toEqual(['hud', 'title-button', 'mute-button']);
     if (evidenceDir) await page.screenshot({ path: `${evidenceDir}/pixel-5-portrait.png` });
   });
 });
@@ -164,7 +164,7 @@ async function hudFontSize(page: Page): Promise<number> {
 async function expectBottomHudOrder(page: Page): Promise<void> {
   expect(
     await page.locator('#hud-row > *').evaluateAll((children) => children.map((child) => child.id)),
-  ).toEqual(['hud', 'mute-button']);
+  ).toEqual(['hud', 'title-button', 'mute-button']);
 }
 
 // Narrow touch landscapes (center column below TOUCH_SIDE_MIN_FIELD_WIDTH)
@@ -258,9 +258,16 @@ test.describe('narrow touch landscape rotation', () => {
       hudFontSize: Number.parseFloat(
         window.getComputedStyle(document.querySelector('#hud')!).fontSize,
       ),
+      buttonsWidth: ['#title-button', '#mute-button'].reduce(
+        (sum, id) => sum + document.querySelector(id)!.getBoundingClientRect().width,
+        0,
+      ),
     }));
     expect(positions.controlsTop).toBeGreaterThanOrEqual(positions.canvasBottom);
-    expect(positions.hudFontSize).toBe(12);
+    // Shrunk from 3.2vw (12px) so that 20em fit beside the two buttons and
+    // the gaps before them (src/main.ts's syncHudFontSize()).
+    expect(positions.hudFontSize).toBeLessThan(12);
+    expect(positions.hudFontSize).toBeCloseTo((375 - positions.buttonsWidth - 16) / 20, 2);
 
     await page.setViewportSize({ width: 667, height: 375 });
     await expectLayout(page, 'side');

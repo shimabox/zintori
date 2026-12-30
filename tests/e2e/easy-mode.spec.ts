@@ -666,10 +666,10 @@ test.describe('a field held to its size by a short window', () => {
   });
 });
 
-// At 700 tall, NORMAL's HUD fits on one line from 792 wide, and EASY's wider
-// one only from 850-860 wide: 825 is between the two.
-test.describe('the HUD at the one-line / three-line border (825x700)', () => {
-  test.use({ viewport: { width: 825, height: 700 } });
+// At 720 tall, NORMAL's HUD fits on one line from 846 wide, and EASY's wider
+// one only from 913 wide: 880 is between the two.
+test.describe('the HUD at the one-line / three-line border (880x720)', () => {
+  test.use({ viewport: { width: 880, height: 720 } });
 
   test('EASY takes three lines without cutting the HUD short, and NORMAL again gives the one line back', async ({ page }) => {
     await open(page);
@@ -684,7 +684,7 @@ test.describe('the HUD at the one-line / three-line border (825x700)', () => {
     expect(easy.text.join(' ')).toContain('EASY  ');
     expect(easy.lives).toBe('◆◆◆◆◆');
     for (const line of await hudLineBoxes(page)) {
-      expect(inside(line, { left: 0, top: 0, right: 825, bottom: 700, width: 0, height: 0 })).toBe(true);
+      expect(inside(line, { left: 0, top: 0, right: 880, bottom: 720, width: 0, height: 0 })).toBe(true);
     }
     await toggle(page).click();
     await page.clock.runFor(100);

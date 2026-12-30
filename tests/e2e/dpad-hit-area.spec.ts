@@ -1,5 +1,5 @@
 import { devices, expect, test, type CDPSession, type Page } from '@playwright/test';
-import { mockApi, openTitle, runStatus, startVersus, untilPhase, versusState } from './support/versus';
+import { leaveFromPause, mockApi, openTitle, runStatus, startVersus, untilPhase, versusState } from './support/versus';
 
 declare global {
   interface Window {
@@ -386,7 +386,7 @@ test.describe('fingers held since before a versus match began or was left', () =
     await page.clock.runFor(500);
     await page.keyboard.press('KeyP');
     await page.clock.runFor(100);
-    await page.locator('#pause-title-button').press('Enter');
+    await leaveFromPause(page, (selector) => page.locator(selector).press('Enter'));
     await page.clock.runFor(500);
     expect(await versusState(page)).toBeNull();
     expect(await runStatus(page)).toBe('title');
