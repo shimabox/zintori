@@ -47,7 +47,7 @@ npm run dev
 
 タイトル画面の **MODE** ボタンで難易度を選べます。押すたびに `MODE: NORMAL` と `MODE: EASY` が切り替わります。押してもゲームは始まりません。選んだ難易度は端末（ブラウザ）に保存され、次からも使われます。切り替えが効くのは、次に始めるプレイからです。
 
-![MODE を EASY にしたタイトル画面。メニューは HOW TO PLAY・RANKING・MODE: EASY と、その下の VS CPU。HUD は 1 行で、EASY  STAGE 1  SCORE 0  HI 18349  TIME 3:00.0  0%/65% 65% LEFT  ◆◆◆◆◆  x1。](images/title-mode.png)
+![MODE を EASY にしたタイトル画面。メニューは HOW TO PLAY・RANKING・MODE: EASY と、その下の VS CPU。HUD は 3 行で、STAGE 1 SCORE 0 HI 18349、0%/65% 65% LEFT ◆◆◆◆◆ x1、EASY TIME 3:00.0。](images/title-mode.png)
 
 | | NORMAL | EASY |
 |---|---|---|
