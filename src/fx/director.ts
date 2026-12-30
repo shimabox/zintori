@@ -2,7 +2,7 @@
 // (core/feedback.ts) into short, timed effects — the hit stop length, the
 // closed line's glow, the fill reveal, the "+score" popup with its praise
 // word and chain count, the sparks from the closed line, flashes, shakes,
-// the vanished line's shards, the SPLIT! banner, the multiplier that
+// the lost line falling to pieces, the SPLIT! banner, the multiplier that
 // travels to the HUD, BIG CLAIM / CLOSE CALL next to a claim's score, the
 // stage's title as it starts and the miss's one-line reason — plus the two
 // input holds that go with them (confirm
@@ -14,8 +14,9 @@
 // once per fixed tick, including the ticks a hit stop freezes — so what is
 // on screen depends only on the sequence of calls, never on the frame rate.
 // The renderer reads the result through getFrame().
-import type { ClaimFeedback, MissFeedback, WispSurgeFeedback } from '../core/feedback';
+import type { ClaimFeedback, MissCause, MissFeedback, WispSurgeFeedback } from '../core/feedback';
 import type { Point } from '../core/field';
+import { SOLO_TICKS_PER_CELL, breakDuration, type BreakTime } from './lineBreak';
 import { FxParams, FxShakeSpec, ClaimPraise, classifyClaimShare, praiseForClaimShare } from './params';
 import { BannerGlitch, bannerGlitch, popupBounceScale, popupChannelOffset } from './textGlitch';
 import { t } from '../i18n';
@@ -85,14 +86,13 @@ export interface FxSpark {
   progress: number;
 }
 
-export interface FxShard {
-  /** The cell the shard broke from. */
-  x: number;
-  y: number;
-  /** How far it has moved from that cell, in cells. */
-  offsetX: number;
-  offsetY: number;
-  alpha: number;
+/** The line lost to the last miss, falling to pieces from where it was touched (src/fx/lineBreak.ts). */
+export interface FxLineBreak extends BreakTime {
+  /** The notice's cells themselves, not a copy: a line can be long. Empty when no line was being drawn. */
+  line: readonly Point[];
+  /** The cell the ring spreads from: the one that was touched (MissFeedback.touched), or the line's nearest to it. */
+  center: Point;
+  cause: MissCause;
 }
 
 export interface FxSplitBanner {
@@ -158,7 +158,7 @@ export interface FxStageTitle {
 /** The one-line cause of the last miss, next to its contact. */
 export interface FxMissReason {
   text: string;
-  /** The contact cell (MissFeedback.position). */
+  /** Where the enemy was (MissFeedback.position). */
   anchor: Point;
   /** 1 while shown, falling toward 0 over its last FX_MISS_REASON_FADE_TICKS. */
   alpha: number;
@@ -171,7 +171,8 @@ export interface FxFrame {
   lineGlows: FxLineGlow[];
   fillReveal: FxFillReveal | null;
   popups: FxPopup[];
-  shards: FxShard[];
+  /** The last miss's line and ring, while anything of them is to be seen (reduced motion too). */
+  lineBreak: FxLineBreak | null;
   sparks: FxSpark[];
   /** SPLIT! banner, while shown. */
   splitBanner: FxSplitBanner | null;
@@ -242,16 +243,11 @@ interface PopupEffect extends Timed {
   chain: number;
 }
 
-interface ShardPiece {
-  x: number;
-  y: number;
-  dirX: number;
-  dirY: number;
-  delay: number;
-}
-
-interface ShardEffect extends Timed {
-  pieces: ShardPiece[];
+interface LineBreakEffect extends Timed {
+  line: readonly Point[];
+  origin: number;
+  center: Point;
+  cause: MissCause;
 }
 
 interface SparkPiece {
@@ -356,11 +352,6 @@ export function startCueFrame(cue: Timed, reduced: boolean): FxStartCue {
   };
 }
 
-// Shards break off one after another: the last one starts this share of the
-// shard time after the first, then every shard drifts this many cells.
-const SHARD_STAGGER_SHARE = 0.4;
-const SHARD_DRIFT_CELLS = 1.5;
-
 export class FxDirector {
   private readonly params: FxParams;
   private reducedMotion: boolean;
@@ -368,7 +359,7 @@ export class FxDirector {
   private reveal: RevealEffect | null = null;
   private revealSeq = 0;
   private popups: PopupEffect[] = [];
-  private shards: ShardEffect | null = null;
+  private lineBreak: LineBreakEffect | null = null;
   private sparks: SparkEffect[] = [];
   private flash: FlashEffect | null = null;
   private shake: ShakeEffect | null = null;
@@ -516,7 +507,7 @@ export class FxDirector {
         : null;
     this.flash = { age: 0, duration: p.missFlashTicks, center: { x: feedback.position.x, y: feedback.position.y } };
     this.startShake(p.shakeMedium);
-    this.shards = feedback.line.length > 0 ? buildShards(feedback.line, feedback.position, p.shardTicks) : null;
+    this.lineBreak = buildLineBreak(feedback);
     if (context.gameOver) {
       this.gameOverHoldTicks = Math.max(this.gameOverHoldTicks, p.gameOverHoldTicks);
     }
@@ -561,7 +552,7 @@ export class FxDirector {
     this.glows = this.glows.filter(age);
     if (this.reveal && !age(this.reveal)) this.reveal = null;
     this.popups = this.popups.filter(age);
-    if (this.shards && !age(this.shards)) this.shards = null;
+    if (this.lineBreak && !age(this.lineBreak)) this.lineBreak = null;
     this.sparks = this.sparks.filter(age);
     if (this.flash && !age(this.flash)) this.flash = null;
     if (this.shake && !age(this.shake)) this.shake = null;
@@ -585,9 +576,9 @@ export class FxDirector {
 
   /**
    * Drops the effects tied to the board that is being replaced (the next
-   * stage starting): glows, reveal, popups, sparks, shards, flash, shake and
-   * the miss reason; the chain ends too. The SPLIT! banner and the travelling
-   * multiplier keep running over the new board for the rest of their time.
+   * stage starting): glows, reveal, popups, sparks, the breaking line, flash,
+   * shake and the miss reason; the chain ends too. The SPLIT! banner and the
+   * travelling multiplier keep running over the new board for the rest of their time.
    */
   resetBoard(): void {
     this.surgeCue = null;
@@ -596,7 +587,7 @@ export class FxDirector {
     this.glows = [];
     this.reveal = null;
     this.popups = [];
-    this.shards = null;
+    this.lineBreak = null;
     this.sparks = [];
     this.flash = null;
     this.shake = null;
@@ -654,7 +645,15 @@ export class FxDirector {
         praise: pop.praise,
         chain: pop.chain >= 2 ? t('fx.chain', pop.chain) : null,
       })),
-      shards: this.shards ? shardFrame(this.shards) : [],
+      lineBreak: this.lineBreak
+        ? {
+            line: this.lineBreak.line,
+            origin: this.lineBreak.origin,
+            age: this.lineBreak.age,
+            center: this.lineBreak.center,
+            cause: this.lineBreak.cause,
+          }
+        : null,
       sparks: this.sparks.flatMap(sparkFrame),
       splitBanner: this.banner
         ? {
@@ -762,50 +761,22 @@ function acrossLine(line: readonly Point[], i: number): { x: number; y: number }
 }
 
 /**
- * The line's cells as shards: the cell nearest the contact breaks first and
- * the break runs along the line from there (toward the root, and toward the
- * tip if the contact was mid-line). Each shard drifts across the line,
- * alternating sides.
+ * The line breaks from the cell that was touched (from its cell nearest to
+ * that one, should it not be on the line), toward the root and the tip. With
+ * no line there is only the ring.
  */
-function buildShards(line: readonly Point[], contact: Point, duration: number): ShardEffect {
-  let contactIndex = 0;
+function buildLineBreak({ line, touched, cause }: MissFeedback): LineBreakEffect {
+  let origin = 0;
   let best = Number.POSITIVE_INFINITY;
   line.forEach((c, i) => {
-    const d = Math.abs(c.x - contact.x) + Math.abs(c.y - contact.y);
+    const d = Math.abs(c.x - touched.x) + Math.abs(c.y - touched.y);
     if (d < best) {
       best = d;
-      contactIndex = i;
+      origin = i;
     }
   });
-  const maxRank = Math.max(contactIndex, line.length - 1 - contactIndex);
-  const maxDelay = Math.floor(duration * SHARD_STAGGER_SHARE);
-  const pieces = line.map((c, i) => {
-    const across = acrossLine(line, i);
-    const side = i % 2 === 0 ? 1 : -1;
-    const rank = Math.abs(i - contactIndex);
-    return {
-      x: c.x,
-      y: c.y,
-      dirX: across.x * side,
-      dirY: across.y * side,
-      delay: maxRank > 0 ? Math.round((rank / maxRank) * maxDelay) : 0,
-    };
-  });
-  return { age: 0, duration, pieces };
-}
-
-function shardFrame(effect: ShardEffect): FxShard[] {
-  return effect.pieces.map((piece) => {
-    const span = Math.max(1, effect.duration - piece.delay);
-    const t = Math.min(1, Math.max(0, (effect.age - piece.delay) / span));
-    return {
-      x: piece.x,
-      y: piece.y,
-      offsetX: piece.dirX * SHARD_DRIFT_CELLS * t,
-      offsetY: piece.dirY * SHARD_DRIFT_CELLS * t,
-      alpha: 1 - t,
-    };
-  });
+  const { x, y } = line.length > 0 ? line[origin] : touched;
+  return { age: 0, duration: breakDuration(line.length, origin, SOLO_TICKS_PER_CELL), line, origin, center: { x, y }, cause };
 }
 
 /**

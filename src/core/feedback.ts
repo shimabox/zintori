@@ -1,5 +1,5 @@
 // Read-only notices of what a tick's claim or miss looked like, for the
-// presentation layer (hit stop, fill reveal, score popup, shards, sounds).
+// presentation layer (hit stop, fill reveal, score popup, lost line, sounds).
 // Pure data — no DOM/Canvas dependencies. Only produced when a Game/
 // GameSession is constructed with `captureFeedback: true`; the server-side
 // replay verification, replay viewing and every other caller leave it off and
@@ -53,8 +53,14 @@ export interface ClaimFeedback {
 
 export interface MissFeedback {
   cause: MissCause;
-  /** Where the contact happened: the hitting Wisp's head for 'wisp', the marker for 'ember' and 'igniter'. */
+  /** Where the enemy was: the hitting Wisp's head for 'wisp', the marker for 'ember' and 'igniter'. */
   position: Point;
+  /**
+   * The cell that was touched: for 'wisp' the cell of the line (or the
+   * marker's) its body met, which can be far from its head; the marker for
+   * 'ember' and 'igniter'.
+   */
+  touched: Point;
   /** The in-progress line's cells right before it vanished (a copy; empty when no line was being drawn). */
   line: Point[];
 }

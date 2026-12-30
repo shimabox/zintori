@@ -22,15 +22,45 @@ import { Field, Point, LINE, BORDER } from './field';
  * safely pass a hot-path non-cloning reference such as Wisp.getTrailRef().
  */
 export function checkCollision(field: Field, trail: ReadonlyArray<Readonly<Point>>, markerPosition: Point): boolean {
+  return firstHit(field, trail, markerPosition) !== NO_HIT;
+}
+
+/**
+ * The cell checkCollision() reports the hit for: the first one touched,
+ * going from the head back along the trail (the cells between two trail
+ * points included), or null when it reports none.
+ */
+export function findTouchedCell(
+  field: Field,
+  trail: ReadonlyArray<Readonly<Point>>,
+  markerPosition: Point
+): Point | null {
+  const hit = firstHit(field, trail, markerPosition);
+  if (hit === NO_HIT) return null;
+  const width = field.getWidth();
+  return { x: hit % width, y: Math.floor(hit / width) };
+}
+
+const NO_HIT = -1;
+
+/**
+ * The first cell hit as y * width + x, or NO_HIT. A number, not a Point, so
+ * the per-tick check allocates nothing. Only cells on the field can hit:
+ * everything outside reads as BORDER.
+ */
+function firstHit(field: Field, trail: ReadonlyArray<Readonly<Point>>, markerPosition: Point): number {
   for (let i = 0; i < trail.length; i++) {
     if (cellHits(field, trail[i].x, trail[i].y, markerPosition)) {
-      return true;
+      return trail[i].y * field.getWidth() + trail[i].x;
     }
-    if (i + 1 < trail.length && scanBetween(field, trail[i], trail[i + 1], markerPosition)) {
-      return true;
+    if (i + 1 < trail.length) {
+      const hit = scanBetween(field, trail[i], trail[i + 1], markerPosition);
+      if (hit !== NO_HIT) {
+        return hit;
+      }
     }
   }
-  return false;
+  return NO_HIT;
 }
 
 function cellHits(field: Field, x: number, y: number, markerPosition: Point): boolean {
@@ -46,10 +76,11 @@ function cellHits(field: Field, x: number, y: number, markerPosition: Point): bo
  * (endpoints excluded — callers check those themselves), checking each for
  * a collision as it's visited rather than collecting them into an array
  * first. Same cell sequence and visiting order as the original array-
- * returning `cellsBetween` this replaced. A no-op (returns false
- * immediately) for identical or grid-adjacent (incl. diagonal) points.
+ * returning `cellsBetween` this replaced. Returns the first cell hit as
+ * firstHit() does; a no-op (returns NO_HIT immediately) for identical or
+ * grid-adjacent (incl. diagonal) points.
  */
-function scanBetween(field: Field, a: Readonly<Point>, b: Readonly<Point>, markerPosition: Point): boolean {
+function scanBetween(field: Field, a: Readonly<Point>, b: Readonly<Point>, markerPosition: Point): number {
   let x = a.x;
   let y = a.y;
   const dx = Math.abs(b.x - a.x);
@@ -75,9 +106,9 @@ function scanBetween(field: Field, a: Readonly<Point>, b: Readonly<Point>, marke
       break;
     }
     if (cellHits(field, x, y, markerPosition)) {
-      return true;
+      return y * field.getWidth() + x;
     }
   }
 
-  return false;
+  return NO_HIT;
 }

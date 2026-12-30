@@ -1,5 +1,5 @@
 // Impact feedback on claims, splits and misses (src/fx/): the hit stop, the
-// score popup, line shards, SPLIT!, the confirm holds and the GAME OVER modal
+// score popup, the breaking line, SPLIT!, the confirm holds and the GAME OVER modal
 // delay, and reduced motion.
 //
 // Every test runs on a faked, paused page clock (see
@@ -20,7 +20,7 @@ interface FrameView {
   shake: Point;
   flash: { kind: string };
   popups: Array<{ text: string }>;
-  shards: unknown[];
+  lineBreak: { line: Point[]; origin: number; age: number; center: Point; cause: string } | null;
   splitBanner: { progress: number } | null;
   multiplierFly: { text: string } | null;
 }
@@ -237,7 +237,7 @@ test.describe('impact feedback', () => {
     expect(hudChecked).toBe(true);
   });
 
-  test('standing still mid-line until the Igniter catches up: a hit stop, shards, a shake, one life lost', async ({ page }) => {
+  test('standing still mid-line until the Igniter catches up: a hit stop, the line breaking, a shake, one life lost', async ({ page }) => {
     await startRun(page, '?seed=1');
     await page.evaluate(() => window.__game__!.session.applyDebugOverrides({ wispCount: 0 }));
     const livesBefore = await page.evaluate(() => window.__game__!.session.getLives());
@@ -252,16 +252,30 @@ test.describe('impact feedback', () => {
     expect(miss.hitStopTicks).toBe(12);
     expect(miss.lives).toBe(livesBefore - 1);
     const shown = await frame(page);
-    expect(shown.shards.length).toBeGreaterThan(0);
+    // From the line's tip, where the marker stood.
+    const broken = shown.lineBreak!;
+    const tip = broken.line.length - 1;
+    expect(tip).toBeGreaterThan(0);
+    expect(broken).toMatchObject({ origin: tip, center: broken.line[tip], cause: 'igniter' });
     expect(shown.shake.x !== 0 || shown.shake.y !== 0).toBe(true);
     // Frozen during the stop.
     const since = await ticksSince(page, 'misses');
     expect(since).toBeLessThan(12);
     expect(await page.evaluate(() => window.__game__!.session.getTotalTicks())).toBe(miss.totalTicks);
     expect(await page.evaluate(() => window.__game__!.hitStop.getRemaining())).toBe(12 - since);
-    // Shards are gone after 20 ticks.
-    await advanceUntil(page, async () => (await ticksSince(page, 'misses')) >= 20, 1_000, FRAME_MS);
-    expect((await frame(page)).shards).toEqual([]);
+    // The line stands for 8 ticks, comes loose at 0.36 a cell and its last
+    // piece fades over 34: until then it shows, ageing in the stop too.
+    const gone = 8 + 34 + tip * 0.36;
+    for (;;) {
+      const at = await ticksSince(page, 'misses');
+      const { lineBreak } = await frame(page);
+      if (at >= gone) {
+        expect(lineBreak).toBeNull();
+        break;
+      }
+      expect(lineBreak?.age).toBe(at);
+      await page.clock.runFor(FRAME_MS);
+    }
     expect(await page.evaluate(() => window.__game__!.session.getLives())).toBe(livesBefore - 1);
   });
 
@@ -397,7 +411,7 @@ test.describe('impact feedback', () => {
       }
       // The rest of the feedback still plays.
       expect(sampled.some((f) => f.popups.length > 0)).toBe(true);
-      expect(sampled.some((f) => f.shards.length > 0)).toBe(true);
+      expect(sampled.some((f) => f.lineBreak !== null && f.lineBreak.line.length > 0)).toBe(true);
     });
 
     test('follows the setting when it changes', async ({ page }) => {
@@ -422,7 +436,7 @@ test.describe('impact feedback', () => {
     await page.locator('#debug-fx-test-split').click();
     expect(await page.evaluate(() => window.__game__!.fx.isSplitBannerActive())).toBe(true);
     await page.locator('#debug-fx-test-miss').click();
-    expect((await frame(page)).shards.length).toBeGreaterThan(0);
+    expect((await frame(page)).lineBreak!.line.length).toBeGreaterThan(0);
     await page.locator('#debug-fx-test-claim-m').click();
     await page.locator('#debug-fx-test-claim-l').click();
 

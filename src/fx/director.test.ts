@@ -9,7 +9,6 @@ import {
   FX_GAMEOVER_HOLD_TICKS,
   FX_MULTIPLIER_FLY_TICKS,
   FX_MULTIPLIER_HIGHLIGHT_TICKS,
-  FX_SHARD_TICKS,
   FX_SHAKE_LARGE,
   FX_SHAKE_MEDIUM,
   FX_SHAKE_SMALL,
@@ -42,6 +41,7 @@ function miss(overrides: Partial<MissFeedback> = {}): MissFeedback {
   return {
     cause: 'wisp',
     position: { x: 10, y: 5 },
+    touched: { x: 10, y: 5 },
     line: [
       { x: 10, y: 1 },
       { x: 10, y: 2 },
@@ -241,7 +241,7 @@ describe('FxDirector — split timing', () => {
     expect(frame.lineGlows).toEqual([]);
     expect(frame.fillReveal).toBeNull();
     expect(frame.popups).toEqual([]);
-    expect(frame.shards).toEqual([]);
+    expect(frame.lineBreak).toBeNull();
     expect(frame.flash).toEqual({ kind: 'none' });
     expect(frame.shake).toEqual({ x: 0, y: 0 });
     expect(frame.splitBanner).not.toBeNull();
@@ -278,28 +278,78 @@ describe('FxDirector — miss effects', () => {
     expect(shakeFx.getFrame().shake).toEqual({ x: FX_SHAKE_MEDIUM.amplitudePx, y: -FX_SHAKE_MEDIUM.amplitudePx });
   });
 
-  it('breaks the line into shards from the contact toward the root, all gone after 20 ticks', () => {
+  /** Ticks a miss's line and ring are held, the miss tick itself included. */
+  function breakTicks(notice: MissFeedback): number {
     const fx = new FxDirector(createDefaultFxParams());
-    fx.onMiss(miss(), { gameOver: false }); // contact at the tip (10,5)
-    expect(fx.getFrame().shards).toHaveLength(5);
-    fx.tick();
-    const early = fx.getFrame().shards;
-    // The shard at the contact moves first; the root's has not started yet.
-    expect(early[4].alpha).toBeLessThan(1);
-    expect(early[0].alpha).toBe(1);
-    // Shards drift across a vertical line, i.e. sideways.
-    expect(early[4].offsetY).toBe(0);
-    expect(Math.abs(early[4].offsetX)).toBeGreaterThan(0);
-    ticks(fx, FX_SHARD_TICKS - 2);
-    expect(fx.getFrame().shards).toHaveLength(5);
-    fx.tick();
-    expect(fx.getFrame().shards).toEqual([]);
+    fx.onMiss(notice, { gameOver: false });
+    let held = 0;
+    for (; fx.getFrame().lineBreak !== null; held++) fx.tick();
+    return held;
+  }
+
+  it('breaks the line from the cell that was touched, with the ring there; the flash and the reason stay at the head', () => {
+    const fx = new FxDirector(createDefaultFxParams());
+    // The body met the middle of the line; the head is past its root.
+    const notice = miss({ position: { x: 11, y: 0 }, touched: { x: 10, y: 3 } });
+    fx.onMiss(notice, { gameOver: false, reason: 'why' });
+    expect(fx.getFrame().flash).toMatchObject({ center: { x: 11, y: 0 } });
+    expect(fx.getFrame().missReason).toMatchObject({ anchor: { x: 11, y: 0 } });
+    expect(fx.getFrame().lineBreak).toEqual({ line: notice.line, origin: 2, age: 0, center: { x: 10, y: 3 }, cause: 'wisp' });
+    ticks(fx, 7);
+    expect(fx.getFrame().lineBreak).toMatchObject({ origin: 2, age: 7 });
   });
 
-  it('makes no shards when no line was being drawn', () => {
+  it("breaks from the line's cell nearest to the one touched, should that one not be on the line", () => {
     const fx = new FxDirector(createDefaultFxParams());
-    fx.onMiss(miss({ cause: 'ember', line: [] }), { gameOver: false });
-    expect(fx.getFrame().shards).toEqual([]);
+    fx.onMiss(miss({ touched: { x: 13, y: 2 } }), { gameOver: false });
+    expect(fx.getFrame().lineBreak).toMatchObject({ origin: 1, center: { x: 10, y: 2 } });
+  });
+
+  it('keeps what was hit, for the color of the ring', () => {
+    const fx = new FxDirector(createDefaultFxParams());
+    for (const cause of ['wisp', 'ember', 'igniter'] as const) {
+      fx.onMiss(miss({ cause }), { gameOver: false });
+      expect(fx.getFrame().lineBreak?.cause).toBe(cause);
+    }
+  });
+
+  it('shows the ring alone, at the cell that was touched, when no line was being drawn', () => {
+    const notice = miss({ cause: 'ember', line: [], position: { x: 30, y: 5 } });
+    const fx = new FxDirector(createDefaultFxParams());
+    fx.onMiss(notice, { gameOver: false });
+    expect(fx.getFrame().lineBreak).toMatchObject({ line: [], center: { x: 10, y: 5 }, cause: 'ember' });
+    expect(breakTicks(notice)).toBe(26);
+  });
+
+  it('ends soon after the last piece of a short line, and after 80 ticks for a long one', () => {
+    // 8 ticks standing, 0.36 a cell to the root 4 away, and 34 for its piece to fade.
+    expect(breakTicks(miss())).toBe(44);
+    expect(breakTicks(miss({ line: longLine(60), touched: { x: 20, y: 1 } }))).toBe(64);
+    expect(breakTicks(miss({ line: longLine(2000), touched: { x: 20, y: 1 } }))).toBe(80);
+  });
+
+  it('is replaced by the next miss, and dropped by resetBoard() and reset()', () => {
+    const fx = new FxDirector(createDefaultFxParams());
+    fx.onMiss(miss(), { gameOver: false });
+    ticks(fx, 20);
+    fx.onMiss(miss({ cause: 'igniter', line: [], touched: { x: 40, y: 0 } }), { gameOver: false });
+    expect(fx.getFrame().lineBreak).toEqual({ line: [], origin: 0, age: 0, center: { x: 40, y: 0 }, cause: 'igniter' });
+    fx.resetBoard();
+    expect(fx.getFrame().lineBreak).toBeNull();
+    fx.onMiss(miss(), { gameOver: false });
+    fx.reset();
+    expect(fx.getFrame().lineBreak).toBeNull();
+  });
+
+  it('hands on the cells of the notice as they are, on every frame: a line can be long', () => {
+    const notice = miss({ line: longLine(2000) });
+    const fx = new FxDirector(createDefaultFxParams());
+    fx.onMiss(notice, { gameOver: false });
+    for (let t = 0; t < 80; t++) {
+      expect(fx.getFrame().lineBreak!.line).toBe(notice.line);
+      fx.tick();
+    }
+    expect(fx.getFrame().lineBreak).toBeNull();
   });
 
   it('holds the GAME OVER modal and confirm for 32 ticks after a game-ending miss only', () => {
@@ -332,7 +382,7 @@ describe('FxDirector — reduced motion', () => {
     return frames;
   }
 
-  it('never shakes or flashes, for any effect, but keeps the stop lengths, popups, shards and banner', () => {
+  it('never shakes or flashes, for any effect, but keeps the stop lengths, popups, breaking line and banner', () => {
     const normal = new FxDirector(createDefaultFxParams());
     const reduced = new FxDirector(createDefaultFxParams(), { reducedMotion: true });
     const stops: number[][] = [[], []];
@@ -366,7 +416,7 @@ describe('FxDirector — reduced motion', () => {
     });
     expect(reducedFrames.map(strip)).toEqual(normalFrames.map(strip));
     expect(reducedFrames[0].popups.length).toBeGreaterThan(0);
-    expect(reducedFrames[0].shards.length).toBeGreaterThan(0);
+    expect(reducedFrames[0].lineBreak!.line.length).toBeGreaterThan(0);
     expect(reducedFrames[0].splitBanner).not.toBeNull();
   });
 
@@ -395,7 +445,7 @@ describe('FxDirector — determinism', () => {
     record(5);
     fx.onClaim(claim(0.25), NEXT);
     record(7);
-    fx.onMiss(miss({ position: { x: 10, y: 3 } }), { gameOver: false });
+    fx.onMiss(miss({ position: { x: 10, y: 3 }, touched: { x: 10, y: 3 } }), { gameOver: false });
     record(9);
     fx.onClaim(claim(0.08, { split: true, stageCleared: true }), { nextMultiplier: 4 });
     record(30);

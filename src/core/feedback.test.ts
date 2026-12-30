@@ -10,7 +10,7 @@ import { scoreAreaClaim, scoreStageClearBonus } from './scoring';
 import { runScriptedSession } from './scriptedRun';
 import { lateSurgeRises, playSurgeRun, replaySurgeRun } from './surgeRunFixture';
 import { ClaimFeedback, MissFeedback } from './feedback';
-import { BIG_CLAIM_MULTIPLIER, IGNITER_SPAWN_STILL_TICKS, INITIAL_LIVES, NEAR_MISS_BONUS } from '../config';
+import { BIG_CLAIM_MULTIPLIER, IGNITER_SPAWN_STILL_TICKS, INITIAL_LIVES, NEAR_MISS_BONUS, WISP_SPEED } from '../config';
 
 const SCRIPTED_CASES = [
   // The rule invariance cases (core/rulesInvariance.test.ts): each has close
@@ -273,7 +273,9 @@ describe('miss notices name the cause', () => {
 
     expect(game.getLives()).toBe(INITIAL_LIVES - 1);
     const notices = game.drainMissFeedback();
-    expect(notices).toEqual<MissFeedback[]>([{ cause: 'wisp', position: wisp.getPosition(), line: [{ x: 2, y: 1 }] }]);
+    expect(notices).toEqual<MissFeedback[]>([
+      { cause: 'wisp', position: wisp.getPosition(), touched: { x: 2, y: 1 }, line: [{ x: 2, y: 1 }] },
+    ]);
   });
 
   it('wisp: a Wisp drifting into an open line before the marker moves', () => {
@@ -298,6 +300,51 @@ describe('miss notices name the cause', () => {
     expect(game.drainClaimFeedback()).toEqual([]);
   });
 
+  /**
+   * A line down x=5 from the top to y=8, then one step right onto x=6, where
+   * a Wisp going straight up at `cellsPerTick` has left its body. Its head is
+   * at (6, 3) by then.
+   */
+  function stepIntoBody(cellsPerTick: number): { notice: MissFeedback; wisp: Wisp } {
+    const field = new Field(20, 40);
+    const wisp = new Wisp({ x: 6, y: 3 + 9 * cellsPerTick }, () => 0.5, -Math.PI / 2, cellsPerTick / WISP_SPEED);
+    const game = new Game(field, { x: 5, y: 0 }, wisp, undefined, capture);
+    drawDown(game, 8);
+    expect(game.getLives()).toBe(INITIAL_LIVES);
+    game.update({ dx: 1, dy: 0, drawHeld: true });
+    const notices = game.drainMissFeedback();
+    expect(notices).toHaveLength(1);
+    return { notice: notices[0], wisp };
+  }
+
+  it('wisp: the body is touched away from the head — touched is that cell, position is still the head', () => {
+    const { notice, wisp } = stepIntoBody(1);
+    expect(notice).toMatchObject({ cause: 'wisp', position: { x: 6, y: 3 }, touched: { x: 6, y: 8 } });
+    expect(notice.line).toHaveLength(9);
+    expect(notice.line[8]).toEqual(notice.touched);
+    expect(wisp.getTrail()).toContainEqual(notice.touched);
+  });
+
+  it('wisp: a fast body is touched between two of its trail points', () => {
+    const { notice, wisp } = stepIntoBody(3);
+    expect(notice).toMatchObject({ cause: 'wisp', position: { x: 6, y: 3 }, touched: { x: 6, y: 8 } });
+    expect(wisp.getTrail().slice(0, 3)).toEqual([
+      { x: 6, y: 3 },
+      { x: 6, y: 6 },
+      { x: 6, y: 9 },
+    ]);
+  });
+
+  it('wisp: the marker is touched with no line — touched is the marker, position is still the head', () => {
+    const field = new Field(20, 20);
+    const wisp = new Wisp({ x: 4, y: 8 }, () => 0.5, 0, 5 / WISP_SPEED);
+    const game = new Game(field, { x: 6, y: 8 }, wisp, undefined, capture);
+    game.update({ dx: 0, dy: 0, drawHeld: false });
+    expect(game.drainMissFeedback()).toEqual<MissFeedback[]>([
+      { cause: 'wisp', position: { x: 9, y: 8 }, touched: { x: 6, y: 8 }, line: [] },
+    ]);
+  });
+
   it('ember: an Ember walks onto the idle marker — position is the marker, no line', () => {
     const field = new Field(6, 5);
     const wisp = new Wisp({ x: 3, y: 2 }, () => 0.5, 0);
@@ -307,7 +354,9 @@ describe('miss notices name the cause', () => {
     game.update({ dx: 0, dy: 0, drawHeld: false });
 
     expect(game.getLives()).toBe(INITIAL_LIVES - 1);
-    expect(game.drainMissFeedback()).toEqual<MissFeedback[]>([{ cause: 'ember', position: { x: 3, y: 0 }, line: [] }]);
+    expect(game.drainMissFeedback()).toEqual<MissFeedback[]>([
+      { cause: 'ember', position: { x: 3, y: 0 }, touched: { x: 3, y: 0 }, line: [] },
+    ]);
   });
 
   it('igniter: standing still mid-line until the Igniter catches up — position is the marker, line is the whole line', () => {
@@ -326,6 +375,7 @@ describe('miss notices name the cause', () => {
       {
         cause: 'igniter',
         position: { x: 2, y: 3 },
+        touched: { x: 2, y: 3 },
         line: [
           { x: 2, y: 1 },
           { x: 2, y: 2 },

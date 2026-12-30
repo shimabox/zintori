@@ -728,11 +728,11 @@ export const BGM_FADE_SEC = 0.05;
 export const BGM_GAMEOVER_FADE_SEC = 0.3;
 
 // Impact feedback (src/fx/): the short pause ("hit stop"), the fill reveal,
-// the score popup, flashes, shakes and shards that answer an area claim, a
-// split and a miss. Every duration is in fixed ticks (TICK_RATE per second),
-// never rendered frames, so they last the same on any display. Shake
-// amplitudes are in canvas logical pixels (CANVAS_WIDTH x CANVAS_HEIGHT).
-// These are the starting values of src/fx/params.ts's fxParams, which the
+// the score popup, flashes and shakes that answer an area claim, a split and
+// a miss (how the lost line breaks is in src/fx/lineBreak.ts). Every duration
+// is in fixed ticks (TICK_RATE per second), never rendered frames, so they
+// last the same on any display. Shake amplitudes are in canvas logical pixels
+// (CANVAS_WIDTH x CANVAS_HEIGHT). These are the starting values of src/fx/params.ts's fxParams, which the
 // debug panel can change at run time.
 export interface FxShakeSpec {
   ticks: number;
@@ -755,7 +755,6 @@ export const FX_SHAKE_SMALL: FxShakeSpec = { ticks: 6, amplitudePx: 2, axes: 'y'
 export const FX_SHAKE_MEDIUM: FxShakeSpec = { ticks: 10, amplitudePx: 4, axes: 'xy' }; // miss
 export const FX_SHAKE_LARGE: FxShakeSpec = { ticks: 16, amplitudePx: 6, axes: 'xy' }; // split
 export const FX_MISS_FLASH_TICKS = 4; // first half light, second half dark
-export const FX_SHARD_TICKS = 20; // the vanished line breaks into shards
 export const FX_SPLIT_BANNER_TICKS = 60; // "SPLIT!"
 export const FX_SPLIT_FLASH_TICKS = 12; // the closed line, extended to the field edges, flashes white
 export const FX_SPLIT_CONFIRM_LOCK_TICKS = 40; // confirm is not passed on after a split
@@ -885,6 +884,8 @@ export const COLOR_FX_FLASH_DARK = '#000000';
 export const COLOR_FX_OUTLINE = '#0a0e27'; // dark outline keeps popups/SPLIT! readable on any fill
 export const COLOR_FX_POPUP = '#ffffff';
 export const COLOR_FX_SPLIT = '#ffe066';
+// The ring where a Wisp broke a line: its trail's purple, light enough to read on the dark field.
+export const COLOR_FX_WISP_RING = '#d9b3ff';
 // The start cue: as each stage starts, rings close in on the marker so its
 // start — which moves from stage 2 — is seen at a glance. Shown for the stage
 // title's time (fxParams.stageTitleTicks), as FX_START_CUE_PULSES rings one

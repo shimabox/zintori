@@ -12,7 +12,7 @@ import { claimArea, ClaimResult, LineSpeed } from './claim';
 import { Wisp, Rng } from './enemy';
 import { Ember, Heading } from './patrol';
 import { Igniter, shouldSpawnIgniter } from './fuse';
-import { checkCollision } from './collision';
+import { checkCollision, findTouchedCell } from './collision';
 import { scoreAreaClaim, scoreStageClearBonus, isBigClaim, DEFAULT_SCORE_MULTIPLIER } from './scoring';
 import { EventQueue, GameEvent } from './events';
 import type { ClaimFeedback, MissCause, MissFeedback, WispSurgeFeedback } from './feedback';
@@ -1153,10 +1153,13 @@ export class Game {
    */
   private handleMiss(cause: MissCause, hitWisp: Wisp | null): void {
     if (this.missFeedback) {
-      // Read before cancelLine() below snaps the marker back and clears the line.
+      // Read before cancelLine() below snaps the marker back and clears the
+      // line: the marker and the board are still those the hit was found on.
+      const marker = this.marker.getPosition();
       this.missFeedback.push({
         cause,
-        position: hitWisp ? hitWisp.getPosition() : this.marker.getPosition(),
+        position: hitWisp ? hitWisp.getPosition() : marker,
+        touched: (hitWisp && findTouchedCell(this.field, hitWisp.getTrailRef(), marker)) ?? { ...marker },
         line: this.marker.getLine(),
       });
     }

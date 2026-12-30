@@ -289,7 +289,7 @@ describe('claim sounds and the chain', () => {
 
   it('returns the claim and miss notices it drained, each queue drained once per call', () => {
     const claims = [notice({}), notice({ split: true, stageCleared: true })];
-    const misses: MissFeedback[] = [{ cause: 'ember', position: { x: 2, y: 2 }, line: [] }];
+    const misses: MissFeedback[] = [{ cause: 'ember', position: { x: 2, y: 2 }, touched: { x: 2, y: 2 }, line: [] }];
     let claimDrains = 0;
     let missDrains = 0;
     const source: FeedbackSource = {

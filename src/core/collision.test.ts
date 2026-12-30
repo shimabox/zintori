@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkCollision } from './collision';
+import { checkCollision, findTouchedCell } from './collision';
 import { parseField, markerAt } from './fieldFixture';
 
 describe('checkCollision', () => {
@@ -156,5 +156,65 @@ describe('checkCollision', () => {
     const trail = [{ x: 4, y: 2 }];
 
     expect(checkCollision(parsed.field, trail, markerPosition)).toBe(false);
+  });
+});
+
+describe('findTouchedCell', () => {
+  const { field } = parseField(`
+    ##########
+    #..L.....#
+    #..L.....#
+    #..L.....#
+    #........#
+    ##########
+  `);
+  const tip = { x: 3, y: 3 };
+
+  it('is the cell the body touched, however far the head is', () => {
+    const trail = [
+      { x: 6, y: 1 },
+      { x: 5, y: 2 },
+      { x: 4, y: 3 },
+      { x: 3, y: 3 },
+    ];
+    expect(findTouchedCell(field, trail, tip)).toEqual({ x: 3, y: 3 });
+  });
+
+  it('is the first one from the head when the body touches several', () => {
+    const trail = [
+      { x: 4, y: 1 },
+      { x: 3, y: 2 },
+      { x: 3, y: 3 },
+    ];
+    expect(findTouchedCell(field, trail, tip)).toEqual({ x: 3, y: 2 });
+  });
+
+  it('is a cell between two trail points when the body touched there, before a later point on the line', () => {
+    const trail = [
+      { x: 8, y: 2 },
+      { x: 1, y: 2 },
+      { x: 3, y: 1 },
+    ];
+    expect(findTouchedCell(field, trail, tip)).toEqual({ x: 3, y: 2 });
+  });
+
+  it("is the marker's cell when the body touched the marker and not a line, on a trail point or between two", () => {
+    const marker = { x: 6, y: 4 };
+    const onPoint = [
+      { x: 7, y: 3 },
+      { x: 6, y: 4 },
+    ];
+    const between = [
+      { x: 8, y: 4 },
+      { x: 5, y: 4 },
+    ];
+    expect(findTouchedCell(field, onPoint, marker)).toEqual(marker);
+    expect(findTouchedCell(field, between, marker)).toEqual(marker);
+  });
+
+  it('is null when nothing is touched, a marker on the border included', () => {
+    expect(findTouchedCell(field, [{ x: 8, y: 1 }], tip)).toBeNull();
+    expect(findTouchedCell(field, [{ x: 5, y: 0 }], { x: 5, y: 0 })).toBeNull();
+    expect(findTouchedCell(field, [], tip)).toBeNull();
   });
 });

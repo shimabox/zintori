@@ -5,9 +5,9 @@ import {
   drawClaimTags,
   drawFlash,
   drawLineGlows,
+  drawMissBreak,
   drawMissReason,
   drawPopups,
-  drawShards,
   drawSparks,
   drawSplitBanner,
   drawStageTitle,
@@ -234,7 +234,7 @@ export class Renderer {
   /**
    * Draws one frame. `fx` (live play only) adds the impact feedback: the
    * whole field shakes by `fx.shake`, newly claimed cells are revealed
-   * outward from the closed line, and fxLayer.ts's glows, shards, sparks,
+   * outward from the closed line, and fxLayer.ts's glows, lost line, sparks,
    * popups, SPLIT! and flash are drawn in their place in the order. Without `fx`
    * (replay viewing) the frame is drawn exactly as before.
    */
@@ -288,7 +288,7 @@ export class Renderer {
     this.drawEmberDespawnEffects();
     if (fx) {
       drawLineGlows(this.ctx, fx.lineGlows);
-      drawShards(this.ctx, fx.shards);
+      if (fx.lineBreak) drawMissBreak(this.ctx, fx.lineBreak);
       drawSparks(this.ctx, fx.sparks);
     }
     // The Wisp surge cue: on the board (it shakes with it), under the marker

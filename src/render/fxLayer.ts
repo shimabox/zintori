@@ -1,6 +1,6 @@
 // Draws the impact feedback (src/fx/director.ts's FxFrame) on the game
-// canvas: the closed line's glow and the split flash, the vanished line's
-// shards, the sparks, the "+score" popups with their praise word and chain
+// canvas: the closed line's glow and the split flash, the lost line falling
+// to pieces, the sparks, the "+score" popups with their praise word and chain
 // count, BIG CLAIM / CLOSE CALL, SPLIT!, the stage title and the miss flash. Called by Renderer in its draw order;
 // every function takes logical (CANVAS_WIDTH x CANVAS_HEIGHT) coordinates
 // and leaves the context state as it found it.
@@ -12,19 +12,22 @@
 // CHAIN) is a glowing fill instead, since outlines alone would not read at
 // that size. How the text tears and splits its colours comes from the frame
 // (src/fx/textGlitch.ts); nothing here decides timing.
+import type { MissCause } from '../core/feedback';
 import type { Point } from '../core/field';
 import type {
   FxClaimTags,
   FxFlash,
+  FxLineBreak,
   FxLineGlow,
   FxMissReason,
   FxPopup,
-  FxShard,
   FxSpark,
   FxSplitBanner,
   FxStageTitle,
 } from '../fx/director';
+import { SOLO_TICKS_PER_CELL } from '../fx/lineBreak';
 import { fxFont, fxFontEpoch } from './fxFonts';
+import { drawLineBreak } from './lineBreak';
 import { praiseText } from '../fx/params';
 import { sentenceFontFamily, t } from '../i18n';
 import {
@@ -32,6 +35,9 @@ import {
   CANVAS_HEIGHT,
   RENDER_SCALE,
   COLOR_LINE,
+  COLOR_EMBER,
+  COLOR_IGNITER,
+  COLOR_FX_WISP_RING,
   COLOR_FX_FLASH_LIGHT,
   COLOR_FX_FLASH_DARK,
   COLOR_FX_OUTLINE,
@@ -148,22 +154,33 @@ function walkToEdge(from: Point, dir: { dx: number; dy: number }): Point {
   return { x, y };
 }
 
-/** The vanished line's cells, breaking away and fading. */
-export function drawShards(ctx: CanvasRenderingContext2D, shards: readonly FxShard[]): void {
-  if (shards.length === 0) return;
-  ctx.save();
-  ctx.fillStyle = COLOR_LINE;
-  ctx.shadowColor = COLOR_LINE;
-  ctx.shadowBlur = 4;
-  for (const s of shards) {
-    if (s.alpha <= 0) continue;
-    ctx.globalAlpha = s.alpha;
-    const size = RENDER_SCALE * (0.6 + 0.4 * s.alpha);
-    const cx = (s.x + 0.5 + s.offsetX) * RENDER_SCALE;
-    const cy = (s.y + 0.5 + s.offsetY) * RENDER_SCALE;
-    ctx.fillRect(cx - size / 2, cy - size / 2, size, size);
-  }
-  ctx.restore();
+/** A match's board is 1152 units wide on the same field: the break falls and spreads as far on the screen as there. */
+const VERSUS_UNIT_PX = CANVAS_WIDTH / 1152;
+/** A Blaze's cause is 'ember' as well. */
+const MISS_RING_COLORS: Record<MissCause, string> = {
+  wisp: COLOR_FX_WISP_RING,
+  ember: COLOR_EMBER,
+  igniter: COLOR_IGNITER,
+};
+
+/** The lost line falling to pieces, with a ring where it was touched in the color of what touched it. */
+export function drawMissBreak(ctx: CanvasRenderingContext2D, broken: FxLineBreak): void {
+  const { line, center, cause } = broken;
+  drawLineBreak(ctx, broken, {
+    cells: line.length,
+    ticksPerCell: SOLO_TICKS_PER_CELL,
+    x: (n) => (line[n].x + 0.5) * RENDER_SCALE,
+    y: (n) => (line[n].y + 0.5) * RENDER_SCALE,
+    // Neighbors have different numbers, across and down, so they part.
+    seed: (n) => line[n].y * 96 + line[n].x,
+    standingSize: RENDER_SCALE,
+    looseSize: RENDER_SCALE * 1.1,
+    unit: VERSUS_UNIT_PX,
+    color: COLOR_LINE,
+    ringX: (center.x + 0.5) * RENDER_SCALE,
+    ringY: (center.y + 0.5) * RENDER_SCALE,
+    ringColor: MISS_RING_COLORS[cause],
+  });
 }
 
 const SPARK_FROM = hexToRgb(COLOR_FX_NEON_CORE);
